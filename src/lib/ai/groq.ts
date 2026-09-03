@@ -9,11 +9,11 @@ export const groq = new OpenAI({
 // Available Groq models
 export const GROQ_MODELS = {
   // Fast - best for chatbot
-  FAST: 'llama-3.1-8b-instant',
+  FAST: 'openai/gpt-oss-20b',
   // Balanced - good for most tasks
-  BALANCED: 'llama-3.3-70b-versatile',
+  BALANCED: 'openai/gpt-oss-120b',
   // Quality - best reasoning
-  QUALITY: 'meta-llama/llama-4-maverick-17b-128e-instruct',
+  QUALITY: 'qwen/qwen3.8-27b',
 } as const;
 
 // Default model for chatbot (fastest)
