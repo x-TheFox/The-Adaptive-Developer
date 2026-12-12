@@ -163,6 +163,29 @@ export const nowPages = pgTable('now_pages', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// Experiences - work history
+export const experiences = pgTable('experiences', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  slug: text('slug').notNull().unique(),
+  company: text('company').notNull(),
+  role: text('role').notNull(),
+  period: text('period').notNull(),
+  location: text('location'),
+  startDate: text('start_date'),
+  endDate: text('end_date'),
+  current: boolean('current').default(false).notNull(),
+  description: text('description').default('').notNull(),
+  achievements: jsonb('achievements').$type<string[]>().default([]).notNull(),
+  techStack: jsonb('tech_stack').$type<string[]>().default([]).notNull(),
+  teamSize: integer('team_size'),
+  featured: boolean('featured').default(false).notNull(),
+  sortOrder: integer('sort_order').default(0).notNull(),
+  source: varchar('source', { length: 20 }).default('local').notNull(),
+  notionId: text('notion_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 // Admin sessions for authentication
 export const adminSessions = pgTable('admin_sessions', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -202,6 +225,8 @@ export type ProjectRecord = typeof projects.$inferSelect;
 export type NewProjectRecord = typeof projects.$inferInsert;
 export type NowPageRecord = typeof nowPages.$inferSelect;
 export type NewNowPageRecord = typeof nowPages.$inferInsert;
+export type ExperienceRecord = typeof experiences.$inferSelect;
+export type NewExperienceRecord = typeof experiences.$inferInsert;
 export type SyncLogEntry = typeof syncLog.$inferSelect;
 export type NewSyncLogEntry = typeof syncLog.$inferInsert;
 

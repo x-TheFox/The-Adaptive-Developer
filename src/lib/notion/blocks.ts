@@ -90,12 +90,16 @@ function parseBlock(block: BlockObjectResponse & { children?: BlockObjectRespons
         metadata: { color: block.toggle.color },
       };
 
-    case 'equation':
+    case 'equation': {
+      const equationBlock = block as BlockObjectResponse & {
+        equation?: { expression?: string; rich_text?: RichTextItemResponse[] };
+      };
       return {
         ...base,
         type: 'equation',
-        content: (block as any).equation?.expression ?? extractPlainText((block as any).equation?.rich_text || []),
+        content: equationBlock.equation?.expression ?? extractPlainText(equationBlock.equation?.rich_text || []),
       };
+    }
 
     case 'code':
       // If code block is a mermaid diagram, map to `mermaid` type for the renderer
@@ -187,21 +191,27 @@ function parseBlock(block: BlockObjectResponse & { children?: BlockObjectRespons
         metadata: { url: block.embed.url },
       };
 
-    case 'table':
+    case 'table': {
+      const tableBlock = block as BlockObjectResponse & {
+        table?: { has_column_header?: boolean; table_width?: number };
+      };
       return {
         ...base,
         content: '',
         metadata: {
-          // Table metadata
-          hasHeader: (block as any).table?.has_column_header !== false,
-          columns: (block as any).table?.table_width ?? undefined,
+          hasHeader: tableBlock.table?.has_column_header !== false,
+          columns: tableBlock.table?.table_width ?? undefined,
         },
       };
+    }
 
-    case 'table_row':
+    case 'table_row': {
       // Notion table row contains an array of cell rich text arrays: table_row.cells: RichTextItemResponse[][]
       // Convert each cell to plain text and join with a pipe so the renderer can split into columns.
-      const cells = (block as any).table_row?.cells as RichTextItemResponse[][] | undefined;
+      const tableRowBlock = block as BlockObjectResponse & {
+        table_row?: { cells?: RichTextItemResponse[][] };
+      };
+      const cells = tableRowBlock.table_row?.cells;
       const rowContent = Array.isArray(cells)
         ? cells.map(cell => extractPlainText(cell)).join(' | ')
         : '';
@@ -210,6 +220,7 @@ function parseBlock(block: BlockObjectResponse & { children?: BlockObjectRespons
         ...base,
         content: rowContent,
       };
+    }
 
     default:
       // Return null for unsupported block types

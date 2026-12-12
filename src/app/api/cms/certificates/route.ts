@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateSession } from '@/lib/auth/admin';
-import { getCertificates, addCertificate, deleteCertificate } from '@/lib/cms';
+import { getCertificates, addCertificate, updateCertificate, deleteCertificate } from '@/lib/cms';
 import { cookies } from 'next/headers';
+import { parseJsonBody, parseUuid, requireAdminSession } from '@/lib/cms/route-helpers';
 
 export async function GET() {
   try {
@@ -67,6 +68,41 @@ export async function POST(request: NextRequest) {
     console.error('Error adding certificate:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to add certificate' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PUT(request: NextRequest) {
+  try {
+    const auth = await requireAdminSession();
+    if (!auth.ok) return auth.response;
+
+    const json = await parseJsonBody(request);
+    if (!json.ok) return json.response;
+
+    const { id: rawId, title, ...rest } = json.body;
+    const idResult = parseUuid(rawId, 'Certificate ID');
+    if (!idResult.ok) return idResult.response;
+
+    const updatePayload: Record<string, unknown> = { ...rest };
+    if (typeof title === 'string' && !updatePayload.name) {
+      updatePayload.name = title;
+    }
+
+    const result = await updateCertificate(idResult.id, updatePayload);
+    if (!result) {
+      return NextResponse.json(
+        { success: false, error: 'Certificate not found or update failed' },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({ success: true, data: result });
+  } catch (error) {
+    console.error('Error updating certificate:', error);
+    return NextResponse.json(
+      { success: false, error: 'Failed to update certificate' },
       { status: 500 }
     );
   }
