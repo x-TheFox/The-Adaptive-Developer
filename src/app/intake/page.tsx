@@ -297,6 +297,33 @@ export default function IntakePage() {
                     </button>
                   ))}
                 </div>
+              ) : currentField === 'email' ? (
+                <input
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  inputMode="email"
+                  spellCheck={false}
+                  value={formData.email}
+                  onChange={(e) => handleFieldChange(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder={getPlaceholder('email')}
+                  aria-label={STEPS[currentStep].title}
+                  className="w-full rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+                />
+              ) : currentField === 'phone' ? (
+                <input
+                  type="tel"
+                  name="phone"
+                  autoComplete="tel"
+                  inputMode="tel"
+                  value={formData.phone}
+                  onChange={(e) => handleFieldChange(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder={getPlaceholder('phone')}
+                  aria-label={STEPS[currentStep].title}
+                  className="w-full rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
+                />
               ) : (
                 <textarea
                   value={formData[currentField]}
@@ -305,7 +332,7 @@ export default function IntakePage() {
                   placeholder={getPlaceholder(currentField)}
                   rows={currentField === 'context' || currentField === 'notes' ? 5 : 3}
                   aria-label={STEPS[currentStep].title}
-                  className="w-full resize-none rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-[var(--accent-primary)] focus:outline-none"
+                  className="w-full resize-none rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
                 />
               )}
             </div>
@@ -417,7 +444,7 @@ function FollowUpView({
                 onChange={(e) => onAnswerChange(index, e.target.value)}
                 placeholder="Type your response…"
                 rows={3}
-                className="w-full resize-none rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-[var(--accent-primary)] focus:outline-none"
+                className="w-full resize-none rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus-visible:border-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
               />
             </div>
           ))}
@@ -552,8 +579,8 @@ function getPlaceholder(field: string): string {
     techStack: 'e.g., TypeScript, Next.js, Postgres, Three.js…',
     context: 'Tell me about the product, system bottlenecks, or delivery goals…',
     team: 'e.g., 6-person engineering team, early-stage startup…',
-    email: 'name@company.com',
-    phone: '+1 (555) 123-4567 (optional)',
+    email: 'name@company.com…',
+    phone: '+1 (555) 123-4567 (optional)…',
     notes: 'Any additional context, constraints, or links…',
   };
   return placeholders[field] || '';

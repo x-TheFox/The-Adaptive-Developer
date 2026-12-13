@@ -4,6 +4,7 @@ import { ParsedBlock } from '@/lib/notion/blocks';
 import { cn } from '@/lib/utils';
 import { ExternalLink, Check, ChevronRight } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import Image from 'next/image';
 
 // Dynamically import MermaidDiagram to avoid SSR issues
 const MermaidDiagram = dynamic(
@@ -342,11 +343,13 @@ function Block({ block }: { block: ParsedBlock }) {
       return (
         <figure className="my-8">
           <div className="rounded-xl overflow-hidden border border-zinc-800 bg-zinc-900">
-            <img
+            <Image
               src={block.content}
               alt={block.metadata?.caption || 'Image'}
+              width={1200}
+              height={675}
+              unoptimized
               className="w-full h-auto"
-              loading="lazy"
             />
           </div>
           {block.metadata?.caption && (
@@ -380,7 +383,7 @@ function Block({ block }: { block: ParsedBlock }) {
           className={cn(
             'flex items-center justify-between gap-4 p-4 rounded-xl mb-6',
             'bg-zinc-800/50 border border-zinc-700/50',
-            'hover:bg-zinc-800 hover:border-zinc-600 transition-all duration-200',
+            'hover:bg-zinc-800 hover:border-zinc-600 transition-colors duration-200',
             'group'
           )}
         >

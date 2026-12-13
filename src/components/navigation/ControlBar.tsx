@@ -52,8 +52,8 @@ export function ControlBar() {
       aria-label="Experience telemetry controls"
       data-no-shockwave
       className={cn(
-        'fixed bottom-4 left-4 sm:left-1/2 sm:-translate-x-1/2 z-40',
-        'flex items-center gap-1 rounded-full p-1',
+        'fixed bottom-4 left-4 z-40 max-w-[calc(100vw-5.5rem)]',
+        'flex flex-wrap items-center gap-1 rounded-full p-1',
         'border border-white/[0.08] bg-[#0c0d11]/88 backdrop-blur-xl shadow-2xl shadow-black/70'
       )}
     >

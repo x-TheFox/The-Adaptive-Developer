@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowUp,
@@ -39,14 +39,34 @@ const FOOTER_LINKS = [
 
 export function Footer({ profile, className }: FooterProps) {
   const [showResume, setShowResume] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+
+  const currentYear = new Date().getFullYear();
+  const hasResume = Boolean(profile?.resumeUrl && profile.resumeUrl.length > 0);
+
+  useEffect(() => {
+    if (!showResume || !hasResume) return;
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowResume(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      lastFocusedRef.current?.focus();
+    };
+  }, [showResume, hasResume]);
 
   const scrollToTop = () => {
     playFoley('click');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
-  const currentYear = new Date().getFullYear();
-  const hasResume = Boolean(profile?.resumeUrl && profile.resumeUrl.length > 0);
 
   return (
     <>
@@ -55,11 +75,11 @@ export function Footer({ profile, className }: FooterProps) {
           role="dialog"
           aria-modal="true"
           aria-label="Resume preview"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm overscroll-contain"
           onClick={() => setShowResume(false)}
         >
           <div
-            className="relative h-[85vh] w-full max-w-4xl overflow-hidden rounded-xl border border-white/[0.12] bg-[#0c0d11]"
+            className="relative h-[85vh] w-full max-w-4xl overflow-hidden rounded-xl border border-white/[0.12] bg-[#0c0d11] overscroll-contain"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
@@ -77,10 +97,11 @@ export function Footer({ profile, className }: FooterProps) {
                   Download
                 </a>
                 <button
+                  ref={closeButtonRef}
                   type="button"
                   onClick={() => setShowResume(false)}
                   aria-label="Close resume modal"
-                  className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white cursor-pointer"
+                  className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] cursor-pointer"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>

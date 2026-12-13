@@ -182,7 +182,7 @@ export function Skills({ skills = [], className }: SkillsProps) {
                       </div>
                       <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
                         <div
-                          className="h-full rounded-full transition-all duration-500"
+                          className="h-full rounded-full transition-[width] duration-500"
                           style={{
                             width: `${skill.level}%`,
                             backgroundColor: tokens.accentPrimary,

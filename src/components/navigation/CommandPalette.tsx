@@ -130,12 +130,6 @@ export function CommandPalette() {
   const handleOpenChat = () => {
     closeWithSelect();
     window.dispatchEvent(new CustomEvent('open-chat'));
-    const chatButton = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Open chat"]'
-    );
-    if (chatButton) {
-      chatButton.click();
-    }
   };
 
   return (

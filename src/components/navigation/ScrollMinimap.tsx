@@ -134,7 +134,7 @@ export function ScrollMinimap({ sections, className }: ScrollMinimapProps) {
               <span
                 aria-hidden="true"
                 className={cn(
-                  'block h-px transition-all duration-200',
+                  'block h-px transition-[width,background-color] duration-200',
                   isActive
                     ? 'w-5'
                     : 'w-2.5 bg-white/25 group-hover/tick:w-4 group-hover/tick:bg-white/60'
