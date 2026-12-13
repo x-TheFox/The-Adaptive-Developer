@@ -21,7 +21,7 @@ export const ourFileRouter = {
   // Profile image uploader - max 4MB, single file
   profileImage: f({ image: { maxFileSize: '4MB', maxFileCount: 1 } })
     .middleware(authMiddleware)
-    .onUploadComplete(async ({ metadata, file }) => {
+    .onUploadComplete(async ({ file }) => {
       console.log('Profile image uploaded:', file.ufsUrl);
       return { url: file.ufsUrl };
     }),
@@ -29,7 +29,7 @@ export const ourFileRouter = {
   // Certificate images - max 2MB, up to 10 files
   certificateImage: f({ image: { maxFileSize: '2MB', maxFileCount: 10 } })
     .middleware(authMiddleware)
-    .onUploadComplete(async ({ metadata, file }) => {
+    .onUploadComplete(async ({ file }) => {
       console.log('Certificate image uploaded:', file.ufsUrl);
       return { url: file.ufsUrl };
     }),
@@ -41,7 +41,7 @@ export const ourFileRouter = {
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': { maxFileSize: '8MB', maxFileCount: 1 },
   })
     .middleware(authMiddleware)
-    .onUploadComplete(async ({ metadata, file }) => {
+    .onUploadComplete(async ({ file }) => {
       console.log('Resume uploaded:', file.ufsUrl);
       return { url: file.ufsUrl };
     }),
@@ -51,7 +51,7 @@ export const ourFileRouter = {
     pdf: { maxFileSize: '16MB', maxFileCount: 1 },
   })
     .middleware(authMiddleware)
-    .onUploadComplete(async ({ metadata, file }) => {
+    .onUploadComplete(async ({ file }) => {
       console.log('Case study PDF uploaded:', file.ufsUrl);
       return { url: file.ufsUrl };
     }),

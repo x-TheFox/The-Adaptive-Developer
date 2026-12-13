@@ -590,6 +590,39 @@ describe('Portfolio MCP Server Registry & Transports', () => {
     }
   });
 
+  it('retrieves syncLog entries via system_get_sync_logs and records syncLog on system_sync_notion', async () => {
+    setupMockCms();
+    const { server, client } = await connectInMemoryClient();
+
+    try {
+      const logsTool = await client.callTool({
+        name: 'system_get_sync_logs',
+        arguments: { source: 'mcp', status: 'success', limit: 10 },
+      });
+      expect(logsTool.isError).toBeFalsy();
+      const logsPayload = JSON.parse(
+        (logsTool.content as Array<{ text: string }>)[0].text
+      ) as { count: number; logs: Array<{ source: string; status: string }> };
+      expect(logsPayload.count).toBe(1);
+      expect(logsPayload.logs[0].source).toBe('mcp');
+      expect(logsPayload.logs[0].status).toBe('success');
+
+      const syncTool = await client.callTool({
+        name: 'system_sync_notion',
+        arguments: { revalidate: true },
+      });
+      expect(syncTool.isError).toBeFalsy();
+      const syncPayload = JSON.parse(
+        (syncTool.content as Array<{ text: string }>)[0].text
+      ) as { caseStudies: { synced: number }; architecture: { synced: number } };
+      expect(syncPayload.caseStudies.synced).toBe(1);
+      expect(syncPayload.architecture.synced).toBe(2);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('reads all 11 portfolio://* resources cleanly', async () => {
     setupMockCms();
     const { server, client } = await connectInMemoryClient();

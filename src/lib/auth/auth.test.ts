@@ -134,4 +134,69 @@ describe('admin HMAC session tokens', () => {
     expect(await validateSession(fakeCookies)).toBeNull();
     vi.doUnmock('@/lib/db');
   });
+
+  it('fails closed when DB query throws and enforces session revocation & DB expiry', async () => {
+    vi.resetModules();
+    const deleteWhereMock = vi.fn().mockResolvedValue(undefined);
+    const deleteMock = vi.fn(() => ({ where: deleteWhereMock }));
+    const limitMock = vi.fn();
+    const deleteCookieMock = vi.fn();
+    let currentToken = '';
+
+    const fakeCookies = {
+      get: (name: string) => (name === ADMIN_COOKIE_NAME ? { value: currentToken } : undefined),
+      delete: deleteCookieMock,
+    } as unknown as NonNullable<Parameters<typeof validateSession>[0]>;
+
+    vi.doMock('next/headers', () => ({
+      cookies: vi.fn().mockResolvedValue(fakeCookies),
+    }));
+    vi.doMock('@/lib/db', () => ({
+      isDatabaseReady: () => true,
+      db: {
+        select: vi.fn(() => ({
+          from: vi.fn(() => ({
+            where: vi.fn(() => ({
+              limit: limitMock,
+            })),
+          })),
+        })),
+        delete: deleteMock,
+      },
+    }));
+
+    const { validateSession, logout, signSessionToken: signIsolated } = await import('./admin');
+    process.env.ADMIN_SECRET = 'unit-test-admin-secret-32-bytes-minimum';
+    const sessionId = '11111111-2222-3333-4444-555555555555';
+    currentToken = signIsolated(sessionId, Date.now() + 60_000);
+
+    // 1. DB throws -> fail closed (null)
+    limitMock.mockRejectedValueOnce(new Error('Neon connection error'));
+    expect(await validateSession(fakeCookies)).toBeNull();
+
+    // 2. Revoked session (row deleted from adminSessions) -> fail closed (null)
+    limitMock.mockResolvedValueOnce([]);
+    expect(await validateSession(fakeCookies)).toBeNull();
+
+    // 3. DB row expired -> deletes row and returns null
+    limitMock.mockResolvedValueOnce([
+      { id: sessionId, expiresAt: new Date(Date.now() - 5_000) },
+    ]);
+    expect(await validateSession(fakeCookies)).toBeNull();
+    expect(deleteMock).toHaveBeenCalledTimes(1);
+
+    // 4. Valid active DB row -> returns { id, valid: true }
+    limitMock.mockResolvedValueOnce([
+      { id: sessionId, expiresAt: new Date(Date.now() + 60_000) },
+    ]);
+    expect(await validateSession(fakeCookies)).toEqual({ id: sessionId, valid: true });
+
+    // 5. logout() revokes token in DB and deletes cookie
+    await logout();
+    expect(deleteMock).toHaveBeenCalledTimes(2);
+    expect(deleteCookieMock).toHaveBeenCalledWith(ADMIN_COOKIE_NAME);
+
+    vi.doUnmock('next/headers');
+    vi.doUnmock('@/lib/db');
+  });
 });

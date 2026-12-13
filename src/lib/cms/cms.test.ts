@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { AnalyticsSummarySchema, ProjectInputSchema } from '@/lib/contracts/cms';
+import {
+  AnalyticsSummarySchema,
+  ExperienceInputSchema,
+  ProjectInputSchema,
+} from '@/lib/contracts/cms';
 import { parsePartialUpdate } from './route-helpers';
 
 describe('parsePartialUpdate', () => {
@@ -243,5 +247,235 @@ describe('projects & now Postgres+Notion merge', () => {
     expect(data.sections[0].title).toBe('Postgres Now Override');
     expect(data.sections[0].type).toBe('learning');
     expect(data.sections[0].blocks?.map((b) => b.type)).toEqual(['heading_2', 'paragraph']);
+  });
+});
+
+describe('experiences CMS CRUD & schema + case-studies/architecture loaders', () => {
+  afterEach(() => {
+    vi.resetModules();
+    vi.doUnmock('@/lib/db');
+    vi.doUnmock('@/lib/cms');
+    vi.doUnmock('@/lib/notion/client');
+  });
+
+  it('validates ExperienceInputSchema and executes getExperiences / addExperience / updateExperience / deleteExperience', async () => {
+    vi.resetModules();
+    const parsedExp = ExperienceInputSchema.safeParse({
+      company: 'Acme Systems',
+      role: 'Staff Engineer',
+      period: '2024 – Present',
+      current: true,
+      achievements: ['Cut P99 latency by 45%'],
+      techStack: ['TypeScript', 'Postgres'],
+      teamSize: 8,
+    });
+    expect(parsedExp.success).toBe(true);
+
+    const now = new Date('2026-12-10T00:00:00.000Z');
+    const expRow = {
+      id: 'exp-1',
+      slug: 'acme-systems-staff-engineer-2024-present',
+      company: 'Acme Systems',
+      role: 'Staff Engineer',
+      period: '2024 – Present',
+      location: 'Remote',
+      startDate: '2024-01',
+      endDate: null,
+      current: true,
+      description: 'Core platform architecture',
+      achievements: ['Cut P99 latency by 45%'],
+      techStack: ['TypeScript', 'Postgres'],
+      teamSize: 8,
+      featured: true,
+      sortOrder: 0,
+      source: 'local',
+      notionId: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    let selectCount = 0;
+    const dbMock = {
+      select: vi.fn(() => {
+        const idx = selectCount++;
+        if (idx === 0) {
+          // getExperiences
+          return {
+            from: vi.fn(() => ({
+              orderBy: vi.fn().mockResolvedValue([expRow]),
+            })),
+          };
+        }
+        // resolveUniqueExperienceSlug collision check -> simulate existing slug collision
+        return {
+          from: vi.fn(() => ({
+            where: vi.fn(() => ({
+              limit: vi.fn().mockResolvedValue([{ id: 'existing-id' }]),
+            })),
+          })),
+        };
+      }),
+      insert: vi.fn(() => ({
+        values: vi.fn((vals: Record<string, unknown>) => ({
+          returning: vi.fn().mockResolvedValue([{ ...expRow, slug: vals.slug }]),
+        })),
+      })),
+      update: vi.fn(() => ({
+        set: vi.fn(() => ({
+          where: vi.fn(() => ({
+            returning: vi.fn().mockResolvedValue([{ ...expRow, role: 'Principal Engineer' }]),
+          })),
+        })),
+      })),
+      delete: vi.fn(() => ({
+        where: vi.fn(() => ({
+          returning: vi.fn().mockResolvedValue([{ id: 'exp-1' }]),
+        })),
+      })),
+    };
+
+    vi.doMock('@/lib/db', () => ({
+      isDatabaseReady: () => true,
+      db: dbMock,
+    }));
+
+    const { getExperiences, addExperience, updateExperience, deleteExperience } = await import('./index');
+    const list = await getExperiences();
+    expect(list).toHaveLength(1);
+    expect(list[0].company).toBe('Acme Systems');
+
+    const created = await addExperience({
+      company: 'Acme Systems',
+      role: 'Staff Engineer',
+      period: '2024 – Present',
+      location: 'Remote',
+      startDate: '2024-01',
+      endDate: null,
+      current: true,
+      description: 'Core platform architecture',
+      achievements: ['Cut P99 latency by 45%'],
+      techStack: ['TypeScript', 'Postgres'],
+      teamSize: 8,
+      featured: true,
+      sortOrder: 0,
+      source: 'local',
+      notionId: null,
+    });
+    expect(created?.slug).toMatch(/^acme-systems-staff-engineer-2024-present-[a-f0-9]{6}$/);
+
+    const updated = await updateExperience('exp-1', { role: 'Principal Engineer' });
+    expect(updated?.role).toBe('Principal Engineer');
+
+    const removed = await deleteExperience('exp-1');
+    expect(removed).toBe(true);
+  });
+
+  it('merges Postgres over Notion for case-studies & architecture loaders', async () => {
+    vi.resetModules();
+    const now = new Date('2026-12-01T00:00:00.000Z');
+
+    vi.doMock('@/lib/cms', () => ({
+      getCaseStudiesFromDB: vi.fn().mockResolvedValue([
+        {
+          id: 'cs-pg',
+          slug: 'shared-cs',
+          title: 'PG Case Study Override',
+          description: 'PG desc',
+          client: 'Acme',
+          industry: 'tech',
+          type: 'system-design',
+          featured: true,
+          coverImage: null,
+          pdfUrl: null,
+          relatedProjectId: null,
+          tags: ['Next.js'],
+          date: '2026-11',
+          content: '# Overview\n\nPostgres body',
+          sortOrder: 0,
+          source: 'local',
+          notionId: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]),
+      getArchitectureDocsFromDB: vi.fn().mockResolvedValue([
+        {
+          id: 'arch-pg',
+          slug: 'shared-arch',
+          title: 'PG Architecture Override',
+          description: 'PG arch desc',
+          type: 'infrastructure',
+          featured: true,
+          coverImage: null,
+          diagramUrl: null,
+          techStack: ['Drizzle', 'Neon'],
+          relatedProjectId: null,
+          content: '## Topology\n\nEdge routing',
+          sortOrder: 0,
+          source: 'local',
+          notionId: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]),
+    }));
+
+    vi.doMock('@/lib/notion/client', () => ({
+      queryDatabase: vi.fn().mockImplementation((dbId: string) => {
+        if (dbId === 'cs-db') {
+          return Promise.resolve([
+            {
+              id: 'n-cs-1',
+              created_time: '2026-10-01T00:00:00.000Z',
+              last_edited_time: '2026-10-02T00:00:00.000Z',
+              properties: {
+                Slug: { rich_text: [{ plain_text: 'shared-cs' }] },
+                Name: { title: [{ plain_text: 'Notion CS Old' }] },
+                Description: { rich_text: [{ plain_text: 'Old' }] },
+                Industry: { select: { name: 'Tech' } },
+                Type: { select: { name: 'System Design' } },
+                Featured: { checkbox: false },
+                Tags: { multi_select: [] },
+              },
+            },
+          ]);
+        }
+        return Promise.resolve([
+          {
+            id: 'n-arch-1',
+            created_time: '2026-10-01T00:00:00.000Z',
+            last_edited_time: '2026-10-02T00:00:00.000Z',
+            properties: {
+              Slug: { rich_text: [{ plain_text: 'shared-arch' }] },
+              Name: { title: [{ plain_text: 'Notion Arch Old' }] },
+              Description: { rich_text: [{ plain_text: 'Old' }] },
+              Type: { select: { name: 'Infrastructure' } },
+              Featured: { checkbox: false },
+              'Tech Stack': { multi_select: [] },
+            },
+          },
+        ]);
+      }),
+      getPageBlocks: vi.fn().mockResolvedValue([]),
+      extractPlainText: (arr: Array<{ plain_text: string }>) => arr.map((x) => x.plain_text).join(''),
+    }));
+
+    process.env.NOTION_CASE_STUDIES_DATABASE_ID = 'cs-db';
+    process.env.NOTION_ARCHITECTURE_DATABASE_ID = 'arch-db';
+
+    const { getCaseStudies, getCaseStudyBySlug } = await import('@/lib/notion/case-studies');
+    const { getArchitectureDocs, getArchitectureDocBySlug } = await import('@/lib/notion/architecture');
+
+    const studies = await getCaseStudies();
+    expect(studies).toHaveLength(1);
+    expect(studies[0].title).toBe('PG Case Study Override');
+    const studyDetail = await getCaseStudyBySlug('shared-cs');
+    expect(studyDetail?.content?.[0].type).toBe('heading_1');
+
+    const docs = await getArchitectureDocs();
+    expect(docs).toHaveLength(1);
+    expect(docs[0].title).toBe('PG Architecture Override');
+    const docDetail = await getArchitectureDocBySlug('shared-arch');
+    expect(docDetail?.content?.[0].type).toBe('heading_2');
   });
 });

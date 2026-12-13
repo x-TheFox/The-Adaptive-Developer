@@ -173,3 +173,91 @@ describe('AI API route guards', () => {
     expect(postRes.status).toBe(401);
   });
 });
+
+describe('AI SDK v6 Zod schemas', () => {
+  it('validates PersonaClassificationSchema, IntakeResultSchema, ChatRequestSchema, and ExtractedSkillSchema', async () => {
+    const {
+      PersonaClassificationSchema,
+      IntakeResultSchema,
+      ChatRequestSchema,
+      ExtractedSkillSchema,
+    } = await import('@/lib/contracts/ai');
+
+    expect(
+      PersonaClassificationSchema.safeParse({
+        persona: 'cto',
+        confidence: 0.88,
+        mood: 'professional',
+        reasoning: 'Reviewed architecture docs',
+      }).success
+    ).toBe(true);
+    expect(
+      PersonaClassificationSchema.safeParse({
+        persona: 'unknown-role',
+        confidence: 1.5,
+        mood: 'professional',
+      }).success
+    ).toBe(false);
+
+    const questionsRes = IntakeResultSchema.safeParse({
+      type: 'questions',
+      questions: ['What is your target SLA?'],
+    });
+    expect(questionsRes.success).toBe(true);
+    const responseRes = IntakeResultSchema.safeParse({
+      type: 'response',
+      message: 'Thanks for sharing the architecture goals.',
+    });
+    expect(responseRes.success).toBe(true);
+    expect(
+      IntakeResultSchema.safeParse({ type: 'questions', questions: [] }).success
+    ).toBe(false);
+
+    const chatReq = ChatRequestSchema.safeParse({
+      messages: [
+        {
+          id: 'msg-1',
+          role: 'user',
+          parts: [{ type: 'text', text: 'Inspect the portfolio repo' }],
+        },
+        {
+          id: 'msg-2',
+          role: 'assistant',
+          parts: [
+            { type: 'step-start' },
+            {
+              type: 'tool-fetch_project_code',
+              toolCallId: 'call-1',
+              state: 'output-available',
+              input: { repo_name: 'The-Adaptive-Developer' },
+              output: 'Summary',
+            },
+            { type: 'text', text: 'Here is how it works.', state: 'done' },
+          ],
+        },
+      ],
+      persona: 'engineer',
+      confidence: 0.9,
+      navigationHistory: ['/', '/architecture'],
+    });
+    expect(chatReq.success).toBe(true);
+    expect(ChatRequestSchema.safeParse({ messages: [] }).success).toBe(false);
+
+    expect(
+      ExtractedSkillSchema.safeParse({
+        name: 'TypeScript',
+        level: 95,
+        category: 'language',
+        confidence: 98,
+      }).success
+    ).toBe(true);
+    expect(
+      ExtractedSkillSchema.safeParse({
+        name: 'Rust',
+        level: 140,
+        category: 'language',
+        confidence: 90,
+      }).success
+    ).toBe(false);
+  });
+});

@@ -165,4 +165,174 @@ describe('GET /api/cron/aggregate auth', () => {
     );
     expect(wrongRes.status).toBe(401);
   });
+
+  it('aggregates behaviorLogs with time/time_on_page and atomic GREATEST/COALESCE SQL upserts when authorized', async () => {
+    process.env.CRON_SECRET = 'super-secret-cron-token';
+    const { PgDialect } = await import('drizzle-orm/pg-core');
+    const dialect = new PgDialect();
+
+    const capturedUpsertSets: Array<Record<string, unknown>> = [];
+    const oldTs = new Date(Date.now() - 48 * 60 * 60 * 1000);
+
+    let selectIdx = 0;
+    const selectMock = vi.fn(() => ({
+      from: vi.fn(() => {
+        const current = selectIdx++;
+        if (current === 0) {
+          return {
+            where: vi.fn(() => ({
+              groupBy: vi.fn().mockResolvedValue([{ sessionId: 'sess-1' }]),
+            })),
+          };
+        }
+        return {
+          where: vi.fn().mockResolvedValue([
+            { sessionId: 'sess-1', eventType: 'time_on_page', data: { duration: 5000 }, timestamp: oldTs },
+            { sessionId: 'sess-1', eventType: 'click', data: { element: 'resume-download' }, timestamp: oldTs },
+          ]),
+        };
+      }),
+    }));
+
+    const insertMock = vi.fn(() => ({
+      values: vi.fn(() => ({
+        onConflictDoUpdate: vi.fn((arg: { set: Record<string, unknown> }) => {
+          capturedUpsertSets.push(arg.set);
+          return Promise.resolve(undefined);
+        }),
+      })),
+    }));
+
+    const deleteMock = vi.fn(() => ({
+      where: vi.fn().mockResolvedValue(undefined),
+    }));
+
+    vi.doMock('@/lib/db', async () => {
+      const schema = await import('@/lib/db/schema');
+      return {
+        ...schema,
+        isDatabaseReady: () => true,
+        db: { select: selectMock, insert: insertMock, delete: deleteMock },
+      };
+    });
+
+    const { GET } = await import('@/app/api/cron/aggregate/route');
+    const res = await GET(
+      new Request('https://samadrian.pro/api/cron/aggregate', {
+        headers: { authorization: 'Bearer super-secret-cron-token' },
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { success: boolean; aggregatedSessions: number };
+    expect(body.success).toBe(true);
+    expect(body.aggregatedSessions).toBe(1);
+
+    expect(capturedUpsertSets).toHaveLength(1);
+    const setObj = capturedUpsertSets[0];
+    const timeSql = dialect.sqlToQuery(setObj.timeOnHomepage as Parameters<typeof dialect.sqlToQuery>[0]);
+    const resumeSql = dialect.sqlToQuery(setObj.clickedResume as Parameters<typeof dialect.sqlToQuery>[0]);
+    expect(timeSql.sql).toContain('GREATEST(COALESCE(');
+    expect(resumeSql.sql).toContain('COALESCE(');
+    expect(resumeSql.sql).toContain(' OR ');
+
+    vi.doUnmock('@/lib/db');
+  });
+});
+
+describe('POST /api/track atomic SQL increments & boolean OR merges', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.doUnmock('@/lib/db');
+  });
+
+  it('builds atomic COALESCE + delta increments, GREATEST scroll depth, OR booleans, and JSONB merges', async () => {
+    vi.resetModules();
+    const { NextRequest } = await import('next/server');
+    const { PgDialect } = await import('drizzle-orm/pg-core');
+    const dialect = new PgDialect();
+
+    let capturedConflictSet: Record<string, unknown> | null = null;
+    let insertCount = 0;
+
+    const insertMock = vi.fn(() => {
+      const callIdx = insertCount++;
+      if (callIdx === 0) {
+        // sessions upsert
+        return {
+          values: vi.fn(() => ({
+            onConflictDoUpdate: vi.fn(() => ({
+              returning: vi.fn().mockResolvedValue([{ id: 'db-sess-uuid' }]),
+            })),
+          })),
+        };
+      }
+      if (callIdx === 1) {
+        // behaviorLogs insert
+        return {
+          values: vi.fn().mockResolvedValue(undefined),
+        };
+      }
+      // aggregatedBehaviors upsert
+      return {
+        values: vi.fn(() => ({
+          onConflictDoUpdate: vi.fn((arg: { set: Record<string, unknown> }) => {
+            capturedConflictSet = arg.set;
+            return Promise.resolve(undefined);
+          }),
+        })),
+      };
+    });
+
+    vi.doMock('@/lib/db', async () => {
+      const schema = await import('@/lib/db/schema');
+      return {
+        ...schema,
+        isDatabaseReady: () => true,
+        db: { insert: insertMock },
+      };
+    });
+
+    const { POST } = await import('@/app/api/track/route');
+    const req = new NextRequest('https://samadrian.pro/api/track', {
+      method: 'POST',
+      body: JSON.stringify({
+        deviceType: 'desktop',
+        events: [
+          { sessionId: 'visitor-1', timestamp: 1000, type: 'time', data: { timeOnPage: 6000, path: '/' } },
+          { sessionId: 'visitor-1', timestamp: 1500, type: 'scroll', data: { maxDepth: 85 } },
+          { sessionId: 'visitor-1', timestamp: 2000, type: 'click', data: { element: 'resume-pdf', section: 'projects' } },
+          { sessionId: 'visitor-1', timestamp: 2500, type: 'hover', data: { keywords: ['Next.js', 'WebGL'] } },
+          { sessionId: 'visitor-1', timestamp: 3000, type: 'navigation', data: { to: '/projects' } },
+        ],
+      }),
+    });
+
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    expect(capturedConflictSet).not.toBeNull();
+
+    const setMap = capturedConflictSet!;
+    const timeSql = dialect.sqlToQuery(setMap.timeOnHomepage as Parameters<typeof dialect.sqlToQuery>[0]);
+    expect(timeSql.sql).toMatch(/COALESCE\([^)]+\)\s*\+\s*\$/i);
+    expect(timeSql.params).toContain(6);
+
+    const scrollSql = dialect.sqlToQuery(setMap.scrollDepth as Parameters<typeof dialect.sqlToQuery>[0]);
+    expect(scrollSql.sql).toMatch(/GREATEST\(COALESCE\([^)]+\)/i);
+    expect(scrollSql.params).toContain(0.85);
+
+    const projectsSql = dialect.sqlToQuery(setMap.visitedProjectsCount as Parameters<typeof dialect.sqlToQuery>[0]);
+    expect(projectsSql.sql).toMatch(/COALESCE\([^)]+\)\s*\+\s*\$/i);
+    expect(projectsSql.params).toContain(1);
+
+    const resumeSql = dialect.sqlToQuery(setMap.clickedResume as Parameters<typeof dialect.sqlToQuery>[0]);
+    expect(resumeSql.sql).toMatch(/COALESCE\([^)]+,\s*false\)\s+OR\s+\$/i);
+    expect(resumeSql.params).toContain(true);
+
+    const keywordsSql = dialect.sqlToQuery(setMap.hoveredKeywords as Parameters<typeof dialect.sqlToQuery>[0]);
+    expect(keywordsSql.sql).toContain('jsonb_agg');
+    expect(keywordsSql.sql).toContain('jsonb_array_elements_text');
+
+    const navSql = dialect.sqlToQuery(setMap.navigationPath as Parameters<typeof dialect.sqlToQuery>[0]);
+    expect(navSql.sql).toContain('jsonb_agg');
+  });
 });

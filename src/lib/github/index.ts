@@ -55,7 +55,7 @@ export async function fetchRepoMetaFromUrl(url: string): Promise<RepoMeta> {
       chosen = chosen.replace(/\[(.*?)\]\((.*?)\)/g, '$1').replace(/[*`~>#]/g, '').trim();
       readmeSnippet = chosen.slice(0, 300);
     }
-  } catch (err) {
+  } catch {
     // ignore readme errors
     readmeSnippet = undefined;
   }
