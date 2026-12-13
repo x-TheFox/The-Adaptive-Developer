@@ -46,9 +46,10 @@ export function behaviorToVector(behavior: AggregatedBehavior): number[] {
   const visualInterest = (designFocus + gameFocus) / 2;
   
   // Navigation speed (inverse of time per page)
-  const avgTimePerPage = navPath.length > 0 
-    ? (behavior.timeOnHomepage || 0) / Math.max(navPath.length, 1)
-    : 30;
+  const avgTimePerPage =
+    navPath.length > 0 && (behavior.timeOnHomepage || 0) > 0
+      ? (behavior.timeOnHomepage || 0) / Math.max(navPath.length, 1)
+      : 30;
   const navigationSpeed = 1 - normalize(avgTimePerPage, THRESHOLDS.navigationSpeed.min, THRESHOLDS.navigationSpeed.max);
   
   // Intent clarity (how focused vs scattered)
@@ -114,7 +115,8 @@ function calculateExplorationBreadth(navPath: string[]): number {
 // Calculate depth of engagement
 function calculateEngagementDepth(behavior: AggregatedBehavior): number {
   const timeScore = normalize(behavior.timeOnHomepage || 0, 0, THRESHOLDS.timeOnHomepage.max);
-  const scrollScore = behavior.scrollDepth || 0;
+  const rawScroll = behavior.scrollDepth || 0;
+  const scrollScore = Math.max(0, Math.min(1, rawScroll > 1 ? rawScroll / 100 : rawScroll));
   const interactionScore = behavior.interactedWithAnimations ? 0.3 : 0;
   
   return (timeScore * 0.4 + scrollScore * 0.4 + interactionScore * 0.2);

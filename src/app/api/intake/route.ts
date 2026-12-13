@@ -1,126 +1,135 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateCompletion } from '@/lib/ai';
-import { getIntakePrompt } from '@/lib/ai/prompts';
+import { z } from 'zod';
+import {
+  generateObjectWithFallback,
+  getIntakePrompt,
+  isAnyAIProviderConfigured,
+} from '@/lib/ai';
+import {
+  IntakeResponseResultSchema,
+  IntakeResultSchema,
+  PersonaTypeSchema,
+  type IntakeResult,
+} from '@/lib/contracts/ai';
 import { createDatabasePage, isNotionConfigured } from '@/lib/notion/client';
 
-interface IntakeRequest {
-  role: string;
-  techStack: string;
-  context: string;
-  timeline: string;
-  team: string;
-  notes: string;
-  email: string;
-  phone: string;
-  sessionId?: string;
-  // Multi-turn conversation support
-  iteration?: number;
-  previousQuestions?: string[];
-  previousAnswers?: string[];
-}
-
-interface AIResponse {
-  type: 'questions' | 'response';
-  questions?: string[];
-  message?: string;
-}
-
-function parseAIResponse(content: string): AIResponse {
-  try {
-    // Clean up the content - remove markdown code blocks if present
-    let cleanContent = content.trim();
-    
-    // Remove ```json and ``` markers if present
-    cleanContent = cleanContent.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '');
-    
-    // Try to extract JSON from the response
-    const jsonMatch = cleanContent.match(/\{[\s\S]*\}/);
-    if (jsonMatch) {
-      let jsonStr = jsonMatch[0];
-      
-      // Fix invalid JSON: replace actual newlines inside strings with \n
-      // This handles the case where AI outputs real newlines instead of \n escape sequences
-      // Process each string value to escape newlines properly
-      jsonStr = jsonStr.replace(/"((?:[^"\\]|\\.)*)"/g, (match) => {
-        // Replace actual newlines with escaped newlines inside string values
-        return match.replace(/\n/g, '\\n').replace(/\r/g, '\\r');
-      });
-      
-      const parsed = JSON.parse(jsonStr);
-      if (parsed.type === 'questions' && Array.isArray(parsed.questions)) {
-        return { type: 'questions', questions: parsed.questions };
-      }
-      if (parsed.type === 'response' && typeof parsed.message === 'string') {
-        return { type: 'response', message: parsed.message };
-      }
-    }
-  } catch (e) {
-    console.error('Failed to parse AI response as JSON:', e);
-    console.error('Raw content:', content.substring(0, 200));
-  }
-  
-  // Fallback: try to extract just the message content if JSON parsing failed
-  const messageMatch = content.match(/"message"\s*:\s*"([\s\S]*?)"\s*\}/);
-  if (messageMatch) {
-    return { type: 'response', message: messageMatch[1].replace(/\\n/g, '\n') };
-  }
-  
-  // Last resort fallback: strip the JSON wrapper if visible
-  const stripped = content.replace(/^\s*\{\s*"type"\s*:\s*"response"\s*,\s*"message"\s*:\s*"/i, '')
-                          .replace(/"\s*\}\s*$/i, '');
-  if (stripped !== content) {
-    return { type: 'response', message: stripped };
-  }
-  
-  return { type: 'response', message: content };
-}
+const IntakeRequestSchema = z.object({
+  role: z.string().optional().default(''),
+  techStack: z.string().optional().default(''),
+  context: z.string().optional().default(''),
+  timeline: z.string().optional().default(''),
+  team: z.string().optional().default(''),
+  notes: z.string().optional().default(''),
+  email: z.string().optional().default(''),
+  phone: z.string().optional().default(''),
+  sessionId: z.string().optional(),
+  persona: PersonaTypeSchema.optional(),
+  iteration: z.number().int().min(1).max(10).optional().default(1),
+  previousQuestions: z.array(z.string()).optional(),
+  previousAnswers: z.array(z.string()).optional(),
+});
 
 export async function POST(request: NextRequest) {
   try {
-    const body: IntakeRequest = await request.json();
-    const { 
-      role, techStack, context, timeline, team, notes,
-      email, phone,
-      iteration = 1,
-      previousQuestions,
-      previousAnswers
-    } = body;
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json(
+        { success: false, error: 'Invalid JSON request body' },
+        { status: 400 }
+      );
+    }
 
-    // Validate required fields
-    if (!role && !context) {
+    const parsed = IntakeRequestSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid intake request', details: parsed.error.flatten() },
+        { status: 400 }
+      );
+    }
+
+    const {
+      role,
+      techStack,
+      context,
+      timeline,
+      team,
+      notes,
+      email,
+      phone,
+      persona,
+      iteration,
+      previousQuestions,
+      previousAnswers,
+    } = parsed.data;
+
+    if (!role.trim() && !context.trim()) {
       return NextResponse.json(
         { success: false, error: 'Please provide at least a role or project context' },
         { status: 400 }
       );
     }
 
-    // Generate prompt with iteration context
+    if (!isAnyAIProviderConfigured()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'No AI provider configured.',
+          type: 'response',
+          response: getDefaultResponse(),
+        },
+        { status: 503 }
+      );
+    }
+
     const prompt = getIntakePrompt(
       { role, techStack, context, timeline, team, notes },
-      undefined,
+      persona,
       iteration,
       previousQuestions,
       previousAnswers
     );
 
-    // Get AI response using OpenRouter (better for reasoning tasks)
-    const { content, provider } = await generateCompletion(
-      [{ role: 'user', content: prompt }],
-      'intake',
-      { temperature: 0.7, maxTokens: 1024 }
-    );
+    const { object, provider } = await generateObjectWithFallback<IntakeResult>({
+      useCase: 'intake',
+      schema: IntakeResultSchema,
+      schemaName: 'intake_result',
+      schemaDescription: 'Either clarifying follow-up questions or a final intake response',
+      prompt,
+      temperature: 0.5,
+      maxOutputTokens: 1024,
+    });
 
-    // Parse the AI response
-    const aiResponse = parseAIResponse(content);
+    let aiResponse = object;
 
-    // If this is a final response (not questions), save to Notion
-    if (aiResponse.type === 'response' && isNotionConfigured() && process.env.NOTION_INTAKE_DATABASE_ID) {
+    // Iteration 2+ must produce a final response rather than additional follow-up questions
+    if (iteration > 1 && aiResponse.type === 'questions') {
+      const finalPass = await generateObjectWithFallback({
+        useCase: 'intake',
+        schema: IntakeResponseResultSchema,
+        schemaName: 'intake_final_response',
+        prompt: `${prompt}\n\nProvide a final response ("type": "response") now without asking further questions.`,
+        temperature: 0.5,
+        maxOutputTokens: 1024,
+      });
+      aiResponse = finalPass.object;
+    }
+
+    // Persist final intake response to Notion when configured
+    if (
+      aiResponse.type === 'response' &&
+      isNotionConfigured() &&
+      process.env.NOTION_INTAKE_DATABASE_ID
+    ) {
       try {
-        // Format Q&A for storage
-        const qAndA = previousQuestions && previousAnswers && previousQuestions.length > 0
-          ? previousQuestions.map((q, i) => `Q: ${q}\nA: ${previousAnswers[i] || 'N/A'}`).join('\n\n')
-          : '';
-          
+        const qAndA =
+          previousQuestions && previousAnswers && previousQuestions.length > 0
+            ? previousQuestions
+                .map((q, i) => `Q: ${q}\nA: ${previousAnswers[i] || 'N/A'}`)
+                .join('\n\n')
+            : '';
+
         await createDatabasePage(process.env.NOTION_INTAKE_DATABASE_ID, {
           Title: { title: [{ text: { content: role || 'Intake Submission' } }] },
           Role: { rich_text: [{ text: { content: role || '' } }] },
@@ -130,12 +139,15 @@ export async function POST(request: NextRequest) {
           Team: { rich_text: [{ text: { content: team || '' } }] },
           Notes: { rich_text: [{ text: { content: notes || '' } }] },
           'Contact Email': { email: email || null },
-          'Phone': { rich_text: [{ text: { content: phone || '' } }] },
-          'AI Response': { rich_text: [{ text: { content: (aiResponse.message || '').substring(0, 2000) } }] },
-          'Additional Questions Asked and their answers': { rich_text: [{ text: { content: qAndA.substring(0, 2000) } }] },
+          Phone: { rich_text: [{ text: { content: phone || '' } }] },
+          'AI Response': {
+            rich_text: [{ text: { content: aiResponse.message.substring(0, 2000) } }],
+          },
+          'Additional Questions Asked and their answers': {
+            rich_text: [{ text: { content: qAndA.substring(0, 2000) } }],
+          },
         });
       } catch (notionError) {
-        // Don't fail the request if Notion save fails
         console.error('Failed to save to Notion:', notionError);
       }
     }
@@ -143,15 +155,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({
       success: true,
       type: aiResponse.type,
-      questions: aiResponse.questions,
-      response: aiResponse.message,
+      questions: aiResponse.type === 'questions' ? aiResponse.questions : undefined,
+      response: aiResponse.type === 'response' ? aiResponse.message : undefined,
       provider,
     });
   } catch (error) {
     console.error('Intake error:', error);
     return NextResponse.json(
-      { 
-        success: false, 
+      {
+        success: false,
         error: 'Failed to process your request. Please try again.',
         type: 'response',
         response: getDefaultResponse(),
@@ -163,11 +175,11 @@ export async function POST(request: NextRequest) {
 
 function formatTimeline(timeline: string): string {
   const mapping: Record<string, string> = {
-    'urgent': 'Urgent',
+    urgent: 'Urgent',
     '1-2-weeks': '1-2 Weeks',
     '1-month': 'Within a Month',
-    'flexible': 'Flexible',
-    'exploring': 'Exploring',
+    flexible: 'Flexible',
+    exploring: 'Exploring',
   };
   return mapping[timeline] || timeline || 'Not Specified';
 }

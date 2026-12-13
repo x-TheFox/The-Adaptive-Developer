@@ -1,5 +1,4 @@
 import { PersonaType } from '@/types/persona';
-import { BehaviorVector } from '@/types/behavior';
 import { cosineSimilarity } from '@/lib/utils';
 
 // Pre-computed persona centroids based on typical behavior patterns
