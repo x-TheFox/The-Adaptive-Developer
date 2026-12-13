@@ -103,7 +103,11 @@ export function SplitTextReveal({
   if (splitBy === 'lines') {
     const lines = sourceText.split('\n');
     return (
-      <Tag ref={containerRef as React.Ref<never>} className={className}>
+      <Tag
+        ref={containerRef as React.Ref<never>}
+        aria-label={sourceText}
+        className={className}
+      >
         <span className="sr-only">{sourceText}</span>
         <span aria-hidden="true" className="block">
           {lines.map((line, index) => (
@@ -135,7 +139,11 @@ export function SplitTextReveal({
     let charIndex = 0;
 
     return (
-      <Tag ref={containerRef as React.Ref<never>} className={className}>
+      <Tag
+        ref={containerRef as React.Ref<never>}
+        aria-label={sourceText}
+        className={className}
+      >
         <span className="sr-only">{sourceText}</span>
         <span aria-hidden="true">
           {segments.map((segment, segIdx) => {
@@ -185,7 +193,11 @@ export function SplitTextReveal({
   let wordIndex = 0;
 
   return (
-    <Tag ref={containerRef as React.Ref<never>} className={className}>
+    <Tag
+      ref={containerRef as React.Ref<never>}
+      aria-label={sourceText}
+      className={className}
+    >
       <span className="sr-only">{sourceText}</span>
       <span aria-hidden="true">
         {wordSegments.map((segment, idx) => {

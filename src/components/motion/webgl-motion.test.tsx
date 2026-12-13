@@ -95,20 +95,41 @@ describe('experience-store & motion subsystem', () => {
     unsub();
   });
 
-  it('renders SplitTextReveal cleanly with accessible text and reduced-motion bypass', () => {
+  it('renders SplitTextReveal cleanly with accessible text across split modes and reduced-motion bypass', () => {
     mockMatchMedia(false);
     useExperienceStore.getState().setReducedMotion(false);
 
     const { rerender } = render(
       <SplitTextReveal as="h2" text="Adaptive Interface" splitBy="words" />
     );
-    const heading2 = screen.getByRole('heading', { level: 2 });
-    expect(heading2.querySelector('.sr-only')?.textContent).toBe('Adaptive Interface');
+    const wordsHeading = screen.getByRole('heading', {
+      level: 2,
+      name: 'Adaptive Interface',
+    });
+    expect(wordsHeading.getAttribute('aria-label')).toBe('Adaptive Interface');
+    expect(wordsHeading.querySelector('.sr-only')?.textContent).toBe('Adaptive Interface');
+
+    rerender(<SplitTextReveal as="h1" text="Obsidian Motion" splitBy="chars" />);
+    const charsHeading = screen.getByRole('heading', {
+      level: 1,
+      name: 'Obsidian Motion',
+    });
+    expect(charsHeading.getAttribute('aria-label')).toBe('Obsidian Motion');
+
+    rerender(<SplitTextReveal as="h3" text={'Line One\nLine Two'} splitBy="lines" />);
+    const linesHeading = screen.getByRole('heading', {
+      level: 3,
+      name: 'Line One\nLine Two',
+    });
+    expect(linesHeading.getAttribute('aria-label')).toBe('Line One\nLine Two');
 
     // Reduced motion bypass renders direct accessible text without split spans
     useExperienceStore.getState().setReducedMotion(true);
     rerender(<SplitTextReveal as="h1" text="Systems Architecture" splitBy="chars" />);
-    const heading = screen.getByRole('heading', { level: 1 });
+    const heading = screen.getByRole('heading', {
+      level: 1,
+      name: 'Systems Architecture',
+    });
     expect(heading.textContent).toBe('Systems Architecture');
     expect(heading.querySelector('.sr-only')).toBeNull();
   });
