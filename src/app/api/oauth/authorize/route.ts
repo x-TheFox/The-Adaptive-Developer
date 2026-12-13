@@ -14,13 +14,13 @@ export const dynamic = 'force-dynamic';
 
 const AuthorizeActionSchema = z.object({
   action: z.enum(['approve', 'deny']),
-  clientId: z.string().min(1),
-  redirectUri: z.string().min(1),
+  clientId: z.string().min(1).max(2048),
+  redirectUri: z.string().min(1).max(4096),
   codeChallenge: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/, 'Invalid PKCE code_challenge'),
   codeChallengeMethod: z.literal('S256'),
-  state: z.string().max(512).optional(),
-  scope: z.string().max(256).optional(),
-  resource: z.string().max(512).optional(),
+  state: z.string().max(8192).optional(),
+  scope: z.string().max(1024).optional(),
+  resource: z.string().max(2048).optional(),
   username: z.string().optional(),
   password: z.string().optional(),
 });
@@ -81,7 +81,11 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (input.resource) {
     try {
       const resourceOrigin = new URL(input.resource).origin;
-      if (resourceOrigin !== expectedOrigin && resourceOrigin !== 'https://samadrian.pro') {
+      if (
+        resourceOrigin !== expectedOrigin &&
+        resourceOrigin !== 'https://samadrian.pro' &&
+        resourceOrigin !== 'https://www.samadrian.pro'
+      ) {
         return NextResponse.json(
           { success: false, error: 'Invalid target resource indicator.' },
           { status: 400 }

@@ -464,7 +464,11 @@ function normalizeResourceUri(uri?: string | null): string | null {
   try {
     const parsed = new URL(uri.trim());
     const pathname = parsed.pathname.replace(/\/+$/, '') || '';
-    return `${parsed.origin}${pathname}`;
+    const origin =
+      parsed.origin === 'https://www.samadrian.pro'
+        ? 'https://samadrian.pro'
+        : parsed.origin;
+    return `${origin}${pathname}`;
   } catch {
     return uri.trim();
   }

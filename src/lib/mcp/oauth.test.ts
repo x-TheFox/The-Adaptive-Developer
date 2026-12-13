@@ -327,4 +327,60 @@ describe('MCP OAuth 2.1 Discovery, PKCE & Connector Flow', () => {
     );
     expect(postRevokeCtx).toBeNull();
   });
+
+  it('accepts long (>512 char) OAuth state tokens and www/apex resources in /api/oauth/authorize', async () => {
+    const dbState = await setupInMemoryOAuthDb();
+    vi.doMock('@/lib/auth/admin', () => ({
+      validateSession: vi.fn(async () => ({ id: 'admin-sess-1', valid: true })),
+      login: vi.fn(),
+    }));
+
+    const { POST: registerPost } = await import('@/app/api/oauth/register/route');
+    const regRes = await registerPost(
+      new Request('https://www.samadrian.pro/api/oauth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_name: 'Google',
+          redirect_uris: ['https://oauth-redirect.googleusercontent.com/r/google'],
+          token_endpoint_auth_method: 'none',
+        }),
+      })
+    );
+    expect(regRes.status).toBe(201);
+    const regJson = (await regRes.json()) as { client_id: string };
+
+    const verifier = 'google_connector_pkce_verifier_value_at_least_43_chars_long';
+    const challenge = createHash('sha256').update(verifier, 'ascii').digest('base64url');
+    const longState = 'gstate_' + 'x'.repeat(1500);
+
+    const { POST: authorizePost } = await import('@/app/api/oauth/authorize/route');
+    const authRes = await authorizePost(
+      new Request('https://www.samadrian.pro/api/oauth/authorize', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://www.samadrian.pro',
+        },
+        body: JSON.stringify({
+          action: 'approve',
+          clientId: regJson.client_id,
+          redirectUri: 'https://oauth-redirect.googleusercontent.com/r/google',
+          codeChallenge: challenge,
+          codeChallengeMethod: 'S256',
+          state: longState,
+          scope: 'portfolio:admin',
+          resource: 'https://www.samadrian.pro/mcp',
+        }),
+      })
+    );
+
+    expect(authRes.status).toBe(200);
+    const authJson = (await authRes.json()) as { success: boolean; redirectUrl: string };
+    expect(authJson.success).toBe(true);
+    const redirUrl = new URL(authJson.redirectUrl);
+    expect(redirUrl.searchParams.get('state')).toBe(longState);
+    expect(redirUrl.searchParams.get('code')).toMatch(/^mcp_code_/);
+    expect(dbState.codes[0]?.resource).toBe('https://samadrian.pro/mcp');
+  });
 });
