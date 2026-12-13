@@ -1,235 +1,192 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { useRef } from 'react';
-import { 
-  Calendar, Rocket, Smile, MapPin, Github, Linkedin, Twitter, Globe, Mail, Code2,
-  Briefcase, Award, Users, Star, Heart, Coffee, Zap, Target, TrendingUp, Clock,
-  CheckCircle, Trophy, Book, Lightbulb, Building, Layers, Database, Server,
-  Monitor, Smartphone, Laptop, Terminal, FileCode, GitBranch, Package
+import {
+  Github,
+  Globe,
+  Linkedin,
+  Mail,
+  MapPin,
+  Twitter,
+  FileDown,
 } from 'lucide-react';
+import { PERSONA_CONFIGS } from '@/types/persona';
+import { usePersona } from '@/hooks/usePersona';
 import { cn } from '@/lib/utils';
-import { useScrollReveal } from '@/hooks/useScrollReveal';
-
-interface Highlight {
-  label: string;
-  value: string;
-  icon?: string;
-}
-
-interface ProfileData {
-  name: string;
-  email: string | null;
-  bio: string | null;
-  shortBio: string | null;
-  profileImageUrl: string | null;
-  resumeUrl: string | null;
-  socialLinks: Record<string, string> | null;
-  location: string | null;
-  available: boolean;
-}
+import type { HighlightData, ProfileData } from './types';
 
 interface AboutProps {
   title?: string;
   content?: string;
-  highlights?: Highlight[];
+  highlights?: HighlightData[];
   profile?: ProfileData;
   className?: string;
 }
 
-// Comprehensive icon mapping for highlights
-const iconMap: Record<string, React.ReactNode> = {
-  // Time & Experience
-  calendar: <Calendar className="w-5 h-5" />,
-  clock: <Clock className="w-5 h-5" />,
-  
-  // Achievement & Success
-  rocket: <Rocket className="w-5 h-5" />,
-  trophy: <Trophy className="w-5 h-5" />,
-  award: <Award className="w-5 h-5" />,
-  star: <Star className="w-5 h-5" />,
-  target: <Target className="w-5 h-5" />,
-  'trending-up': <TrendingUp className="w-5 h-5" />,
-  check: <CheckCircle className="w-5 h-5" />,
-  
-  // People & Social
-  smile: <Smile className="w-5 h-5" />,
-  users: <Users className="w-5 h-5" />,
-  heart: <Heart className="w-5 h-5" />,
-  
-  // Work & Business
-  briefcase: <Briefcase className="w-5 h-5" />,
-  building: <Building className="w-5 h-5" />,
-  
-  // Tech & Development
-  code: <Code2 className="w-5 h-5" />,
-  terminal: <Terminal className="w-5 h-5" />,
-  'file-code': <FileCode className="w-5 h-5" />,
-  'git-branch': <GitBranch className="w-5 h-5" />,
-  package: <Package className="w-5 h-5" />,
-  layers: <Layers className="w-5 h-5" />,
-  database: <Database className="w-5 h-5" />,
-  server: <Server className="w-5 h-5" />,
-  
-  // Devices
-  monitor: <Monitor className="w-5 h-5" />,
-  smartphone: <Smartphone className="w-5 h-5" />,
-  laptop: <Laptop className="w-5 h-5" />,
-  
-  // Ideas & Learning
-  lightbulb: <Lightbulb className="w-5 h-5" />,
-  book: <Book className="w-5 h-5" />,
-  
-  // Energy & Action
-  zap: <Zap className="w-5 h-5" />,
-  coffee: <Coffee className="w-5 h-5" />,
-};
-
-// Social icon mapping
 const socialIconMap: Record<string, React.ReactNode> = {
-  github: <Github className="w-5 h-5" />,
-  linkedin: <Linkedin className="w-5 h-5" />,
-  twitter: <Twitter className="w-5 h-5" />,
-  website: <Globe className="w-5 h-5" />,
-  email: <Mail className="w-5 h-5" />,
+  github: <Github className="h-4 w-4" aria-hidden="true" />,
+  linkedin: <Linkedin className="h-4 w-4" aria-hidden="true" />,
+  twitter: <Twitter className="h-4 w-4" aria-hidden="true" />,
+  website: <Globe className="h-4 w-4" aria-hidden="true" />,
+  email: <Mail className="h-4 w-4" aria-hidden="true" />,
 };
 
 export function About({
-  title = 'About Me',
+  title = 'About',
   content = '',
   highlights = [],
   profile,
   className,
 }: AboutProps) {
-  const { ref, isRevealed } = useScrollReveal();
+  const { persona } = usePersona();
+  const tokens = PERSONA_CONFIGS[persona].tokens;
+  const paragraphs = content
+    .split('\n\n')
+    .map((p) => p.trim())
+    .filter(Boolean);
 
   return (
     <section
       id="about"
       data-section="about"
-      className={cn('py-24 px-6 relative overflow-hidden', className)}
-      ref={ref}
+      className={cn('relative border-b border-white/[0.08] py-24 px-6', className)}
     >
-      {/* Background gradient */}
-      <motion.div
-        className="absolute inset-0 -z-10"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.8 }}
-      >
-        <div className="absolute inset-0 bg-gradient-to-b from-transparent via-blue-500/5 to-transparent" />
-      </motion.div>
+      <div className="mx-auto max-w-6xl">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+          {/* Editorial Narrative */}
+          <div className="lg:col-span-7">
+            <div className="mb-2 font-mono text-xs uppercase tracking-wider text-zinc-500">
+              Profile Brief
+            </div>
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-white md:text-4xl">
+              {title}
+            </h2>
 
-      <div className="max-w-3xl mx-auto">
-        {/* Card container */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }}
-          transition={{ duration: 0.55 }}
-          className="relative p-8 md:p-12 rounded-2xl glass hover:border-cyan-500/30 transition-all duration-500 group"
-        >
-          {/* Decorative corner accent */}
-          <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-cyan-500/10 via-purple-500/5 to-transparent rounded-tr-2xl group-hover:from-cyan-500/20 transition-all duration-500" />
-          <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-purple-500/10 to-transparent rounded-bl-2xl group-hover:from-purple-500/20 transition-all duration-500" />
-          
-          {/* Header with icon */}
-          <div className="flex items-center gap-3 mb-8">
-            <motion.div 
-              className="p-2.5 rounded-xl bg-gradient-to-br from-cyan-500/20 to-purple-500/20 text-cyan-400"
-              whileHover={{ rotate: 360, scale: 1.1 }}
-              transition={{ duration: 0.5 }}
-            >
-              <Code2 className="w-5 h-5" />
-            </motion.div>
-            <h2 className="text-2xl font-bold text-white group-hover:gradient-text transition-all duration-300">{title}</h2>
+            {paragraphs.length > 0 ? (
+              <div className="mt-6 space-y-5 text-base leading-relaxed text-zinc-300">
+                {paragraphs.map((paragraph, index) => (
+                  <p key={index} className="max-w-2xl">
+                    {paragraph}
+                  </p>
+                ))}
+              </div>
+            ) : profile?.bio ? (
+              <p className="mt-6 max-w-2xl text-base leading-relaxed text-zinc-300">
+                {profile.bio}
+              </p>
+            ) : (
+              <p className="mt-6 text-sm text-zinc-500">
+                Profile narrative has not been configured yet.
+              </p>
+            )}
+
+            {highlights.length > 0 && (
+              <div className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {highlights.map((highlight) => (
+                  <div
+                    key={highlight.label}
+                    className="rounded-xl border border-white/[0.08] bg-[#0c0d11] p-4"
+                  >
+                    <div
+                      className="font-display text-lg font-semibold text-white"
+                      style={{ color: tokens.accentSecondary }}
+                    >
+                      {highlight.value}
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+                      {highlight.label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* Status badges */}
-          {profile && (profile.location || profile.available) && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-              transition={{ delay: 0.1 }}
-              className="flex flex-wrap gap-3 mb-8"
-            >
-              {profile.location && (
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm bg-zinc-800 text-zinc-300 border border-zinc-700">
-                  <MapPin className="w-3.5 h-3.5 text-zinc-500" />
-                  {profile.location}
-                </span>
-              )}
-              {profile.available && (
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm bg-green-500/10 text-green-400 border border-green-500/20">
-                  <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-                  Available for work
-                </span>
-              )}
-            </motion.div>
-          )}
+          {/* Technical Metadata Column */}
+          <div className="lg:col-span-5">
+            <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-6">
+              <div className="mb-4 font-mono text-xs uppercase tracking-wider text-zinc-500">
+                Coordinates & Links
+              </div>
 
-          {/* Bio text */}
-          <div className="space-y-4 mb-8">
-            {content.split('\n\n').map((paragraph, index) => (
-              <motion.p
-                key={index}
-                initial={{ opacity: 0, y: 15 }}
-                animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 15 }}
-                transition={{ duration: 0.45, delay: 0.15 + index * 0.05 }}
-                className="text-zinc-400 leading-relaxed"
-              >
-                {paragraph}
-              </motion.p>
-            ))}
+              <dl className="space-y-4 text-sm">
+                <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
+                  <dt className="font-mono text-xs text-zinc-500">Name</dt>
+                  <dd className="font-medium text-white">{profile?.name || 'Sam Adrian'}</dd>
+                </div>
+
+                {profile?.location && (
+                  <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
+                    <dt className="font-mono text-xs text-zinc-500">Location</dt>
+                    <dd className="inline-flex items-center gap-1.5 text-zinc-200">
+                      <MapPin className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                      {profile.location}
+                    </dd>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
+                  <dt className="font-mono text-xs text-zinc-500">Status</dt>
+                  <dd className="inline-flex items-center gap-2 text-zinc-200">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'h-2 w-2 rounded-full',
+                        profile?.available ? 'bg-emerald-400' : 'bg-zinc-500'
+                      )}
+                    />
+                    {profile?.available ? 'Open to opportunities' : 'Focused on active builds'}
+                  </dd>
+                </div>
+
+                {profile?.email && (
+                  <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
+                    <dt className="font-mono text-xs text-zinc-500">Direct Email</dt>
+                    <dd className="min-w-0 truncate pl-4">
+                      <a
+                        href={`mailto:${profile.email}`}
+                        className="font-mono text-xs text-zinc-200 underline decoration-white/20 underline-offset-4 hover:text-white"
+                      >
+                        {profile.email}
+                      </a>
+                    </dd>
+                  </div>
+                )}
+              </dl>
+
+              {/* Social & Resume Actions */}
+              <div className="mt-6 flex flex-wrap items-center gap-2">
+                {profile?.socialLinks &&
+                  Object.entries(profile.socialLinks).map(([platform, url]) => (
+                    <a
+                      key={platform}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={platform}
+                      title={platform.charAt(0).toUpperCase() + platform.slice(1)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/[0.08] bg-[#12141b] text-zinc-300 transition-colors hover:border-white/[0.2] hover:text-white"
+                    >
+                      {socialIconMap[platform.toLowerCase()] || (
+                        <Globe className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </a>
+                  ))}
+
+                {profile?.resumeUrl && (
+                  <a
+                    href={profile.resumeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-auto inline-flex h-9 items-center gap-2 rounded-lg border border-white/[0.1] bg-[#12141b] px-3.5 font-mono text-xs text-zinc-200 transition-colors hover:border-white/[0.22] hover:text-white"
+                  >
+                    <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Resume PDF</span>
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
-
-          {/* Social Links */}
-          {profile?.socialLinks && Object.keys(profile.socialLinks).length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 15 }}
-              transition={{ delay: 0.2 }}
-              className="flex gap-2 pt-4 border-t border-zinc-800"
-            >
-              {Object.entries(profile.socialLinks).map(([platform, url]) => (
-                <motion.a
-                  key={platform}
-                  href={url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  whileHover={{ scale: 1.05, y: -2 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="p-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-white transition-colors"
-                  title={platform.charAt(0).toUpperCase() + platform.slice(1)}
-                >
-                  {socialIconMap[platform.toLowerCase()] || <Globe className="w-5 h-5" />}
-                </motion.a>
-              ))}
-            </motion.div>
-          )}
-
-          {/* Highlights */}
-          {highlights.length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 15 }}
-              transition={{ delay: 0.3 }}
-              className="grid grid-cols-3 gap-4 pt-8 mt-8 border-t border-zinc-800"
-            >
-              {highlights.map((highlight, index) => (
-                <motion.div
-                  key={highlight.label}
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={isRevealed ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.9 }}
-                  transition={{ delay: 0.35 + index * 0.04 }}
-                  className="text-center"
-                >
-                  <div className="text-2xl font-bold text-white mb-1">{highlight.value}</div>
-                  <div className="text-xs text-zinc-500 uppercase tracking-wider">{highlight.label}</div>
-                </motion.div>
-              ))}
-            </motion.div>
-          )}
-        </motion.div>
+        </div>
       </div>
     </section>
   );

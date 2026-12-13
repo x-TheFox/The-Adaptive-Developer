@@ -1,5 +1,5 @@
-// Persona types detected by the ML + GPT system
-export type PersonaType = 
+// Persona types detected by the ML + AI system
+export type PersonaType =
   | 'recruiter'
   | 'engineer'
   | 'designer'
@@ -7,15 +7,49 @@ export type PersonaType =
   | 'gamer'
   | 'curious';
 
-// Classification result from GPT
+export const PERSONA_TYPES = [
+  'recruiter',
+  'engineer',
+  'designer',
+  'cto',
+  'gamer',
+  'curious',
+] as const satisfies readonly PersonaType[];
+
+export type PersonaMood =
+  | 'professional'
+  | 'casual'
+  | 'exploratory'
+  | 'focused'
+  | 'playful';
+
+export type ScrollPhysics = 'calm' | 'cinematic';
+
+export type WebGLGeometry =
+  | 'ambient'
+  | 'dag'
+  | 'ribbon'
+  | 'grid'
+  | 'playground'
+  | 'constellation';
+
+export interface PersonaTokens {
+  accentPrimary: string;
+  accentSecondary: string;
+  accentGlow: string;
+  surfaceTint: string;
+  borderAccent: string;
+}
+
+// Classification result from AI / vector classifier
 export interface PersonaClassification {
   persona: PersonaType;
   confidence: number; // 0-1
-  mood: 'professional' | 'casual' | 'exploratory' | 'focused' | 'playful';
+  mood: PersonaMood;
   reasoning?: string;
 }
 
-// Persona display configuration
+// Persona display and adaptive behavior configuration
 export interface PersonaConfig {
   id: PersonaType;
   name: string;
@@ -23,6 +57,9 @@ export interface PersonaConfig {
   primaryColor: string;
   tone: 'formal' | 'technical' | 'creative' | 'strategic' | 'playful' | 'friendly';
   priorities: string[]; // Sections to prioritize
+  tokens: PersonaTokens; // Muted-saturated Obsidian Editorial-Technical palette
+  scrollPhysics: ScrollPhysics;
+  webglGeometry: WebGLGeometry;
 }
 
 // All persona configurations
@@ -34,6 +71,15 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
     primaryColor: 'blue',
     tone: 'formal',
     priorities: ['resume', 'experience', 'skills', 'contact'],
+    tokens: {
+      accentPrimary: '#5B8DEF',
+      accentSecondary: '#8FB2F5',
+      accentGlow: 'rgba(91, 141, 239, 0.16)',
+      surfaceTint: 'rgba(91, 141, 239, 0.05)',
+      borderAccent: 'rgba(91, 141, 239, 0.24)',
+    },
+    scrollPhysics: 'calm',
+    webglGeometry: 'ambient',
   },
   engineer: {
     id: 'engineer',
@@ -42,6 +88,15 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
     primaryColor: 'green',
     tone: 'technical',
     priorities: ['projects', 'code', 'skills', 'github'],
+    tokens: {
+      accentPrimary: '#3ECF8E',
+      accentSecondary: '#74DFB0',
+      accentGlow: 'rgba(62, 207, 142, 0.16)',
+      surfaceTint: 'rgba(62, 207, 142, 0.05)',
+      borderAccent: 'rgba(62, 207, 142, 0.24)',
+    },
+    scrollPhysics: 'cinematic',
+    webglGeometry: 'dag',
   },
   designer: {
     id: 'designer',
@@ -50,6 +105,15 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
     primaryColor: 'purple',
     tone: 'creative',
     priorities: ['portfolio', 'case-studies', 'process', 'aesthetics'],
+    tokens: {
+      accentPrimary: '#9D7FEA',
+      accentSecondary: '#C2B0F5',
+      accentGlow: 'rgba(157, 127, 234, 0.16)',
+      surfaceTint: 'rgba(157, 127, 234, 0.05)',
+      borderAccent: 'rgba(157, 127, 234, 0.24)',
+    },
+    scrollPhysics: 'cinematic',
+    webglGeometry: 'ribbon',
   },
   cto: {
     id: 'cto',
@@ -58,6 +122,15 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
     primaryColor: 'amber',
     tone: 'strategic',
     priorities: ['architecture', 'leadership', 'methodology', 'scale'],
+    tokens: {
+      accentPrimary: '#D99B4E',
+      accentSecondary: '#EBBF82',
+      accentGlow: 'rgba(217, 155, 78, 0.16)',
+      surfaceTint: 'rgba(217, 155, 78, 0.05)',
+      borderAccent: 'rgba(217, 155, 78, 0.24)',
+    },
+    scrollPhysics: 'calm',
+    webglGeometry: 'grid',
   },
   gamer: {
     id: 'gamer',
@@ -66,6 +139,15 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
     primaryColor: 'red',
     tone: 'playful',
     priorities: ['games', 'demos', 'interactive', 'fun'],
+    tokens: {
+      accentPrimary: '#E26D69',
+      accentSecondary: '#EE9B98',
+      accentGlow: 'rgba(226, 109, 105, 0.18)',
+      surfaceTint: 'rgba(226, 109, 105, 0.05)',
+      borderAccent: 'rgba(226, 109, 105, 0.26)',
+    },
+    scrollPhysics: 'cinematic',
+    webglGeometry: 'playground',
   },
   curious: {
     id: 'curious',
@@ -74,6 +156,15 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
     primaryColor: 'slate',
     tone: 'friendly',
     priorities: ['overview', 'highlights', 'about', 'explore'],
+    tokens: {
+      accentPrimary: '#7FA6C9',
+      accentSecondary: '#A8C5DE',
+      accentGlow: 'rgba(127, 166, 201, 0.15)',
+      surfaceTint: 'rgba(127, 166, 201, 0.04)',
+      borderAccent: 'rgba(127, 166, 201, 0.22)',
+    },
+    scrollPhysics: 'cinematic',
+    webglGeometry: 'constellation',
   },
 };
 

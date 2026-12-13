@@ -123,3 +123,14 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 export function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
+
+// Generate a URL-safe slug matching SlugSchema
+export function slugify(value: string, fallback = 'item'): string {
+  const normalized = value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 140);
+  return normalized || fallback;
+}

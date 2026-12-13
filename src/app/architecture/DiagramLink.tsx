@@ -3,20 +3,15 @@
 import { ExternalLink } from 'lucide-react';
 
 export function DiagramLink({ url }: { url: string }) {
-  const handleClick = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    window.open(url, '_blank', 'noopener,noreferrer');
-  };
-
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      className="text-xs text-zinc-500 hover:text-white flex items-center gap-1 transition-colors"
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-400 transition-colors hover:text-white"
     >
-      <ExternalLink size={12} />
-      View Diagram
-    </button>
+      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+      <span>Diagram</span>
+    </a>
   );
 }

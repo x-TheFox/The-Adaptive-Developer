@@ -1,193 +1,148 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { Mail, MessageSquare, Calendar, Send, Briefcase, Coffee, Gamepad } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { PersonaType } from '@/types/persona';
+import Link from 'next/link';
+import { ArrowRight, Calendar, Mail, MessageSquare } from 'lucide-react';
+import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
-import { useScrollReveal } from '@/hooks/useScrollReveal';
+import { playFoley } from '@/lib/audio/foley';
+import { cn } from '@/lib/utils';
 
 interface ContactProps {
   email?: string;
   className?: string;
 }
 
-// Persona-specific contact presentation
-const PERSONA_CONTACT_CONFIG: Record<PersonaType, {
-  headline: string;
-  subheadline: string;
-  cta: { text: string; href: string; icon: React.ReactNode };
-  secondaryCta?: { text: string; href: string; icon: React.ReactNode };
-  accent: string;
-}> = {
+const PERSONA_CONTACT_CONFIG: Record<
+  PersonaType,
+  {
+    headline: string;
+    subheadline: string;
+    primaryLabel: string;
+    preferIntake: boolean;
+  }
+> = {
   recruiter: {
-    headline: "Let's Discuss Opportunities",
-    subheadline: "I'm open to discussing new roles and opportunities. Let's find a great fit.",
-    cta: { text: "Send Email", href: "mailto:", icon: <Mail size={18} /> },
-    secondaryCta: { text: "View Resume", href: "/resume.pdf", icon: <Briefcase size={18} /> },
-    accent: 'from-blue-600 to-blue-500',
+    headline: 'Discuss a Role or Team Fit',
+    subheadline:
+      'Open to high-ownership full-stack and AI systems roles. Use the structured intake or email directly.',
+    primaryLabel: 'Start Role Intake',
+    preferIntake: true,
   },
   engineer: {
-    headline: "Let's Collaborate",
-    subheadline: "Interested in working together on something technical? I'm always up for interesting challenges.",
-    cta: { text: "Start a Conversation", href: "mailto:", icon: <MessageSquare size={18} /> },
-    secondaryCta: { text: "Schedule a Call", href: "/intake", icon: <Calendar size={18} /> },
-    accent: 'from-green-600 to-green-500',
+    headline: 'Build Together',
+    subheadline:
+      'Up for technical collaborations, architecture reviews, or open-source systems discussions.',
+    primaryLabel: 'Open Intake Brief',
+    preferIntake: false,
   },
   designer: {
-    headline: "Let's Create Together",
-    subheadline: "Have a design challenge or creative project in mind? I'd love to hear about it.",
-    cta: { text: "Get in Touch", href: "mailto:", icon: <Send size={18} /> },
-    secondaryCta: { text: "Book a Call", href: "/intake", icon: <Coffee size={18} /> },
-    accent: 'from-purple-600 to-purple-500',
+    headline: 'Craft an Interface',
+    subheadline:
+      'Looking to pair expressive interaction design with resilient production code? Let’s connect.',
+    primaryLabel: 'Start Project Intake',
+    preferIntake: true,
   },
   cto: {
-    headline: "Let's Talk Strategy",
-    subheadline: "Looking for technical leadership or architecture consultation? Let's discuss how I can help.",
-    cta: { text: "Schedule a Call", href: "/intake", icon: <Calendar size={18} /> },
-    secondaryCta: { text: "Send Email", href: "mailto:", icon: <Mail size={18} /> },
-    accent: 'from-amber-600 to-amber-500',
+    headline: 'Talk Architecture & Strategy',
+    subheadline:
+      'Need technical leadership, AI pipeline design, or full-stack execution? Share your context.',
+    primaryLabel: 'Schedule Strategic Intake',
+    preferIntake: true,
   },
   gamer: {
-    headline: "Let's Play",
-    subheadline: "Want to collaborate on a game project or just chat about game dev? Hit me up!",
-    cta: { text: "Say Hello", href: "mailto:", icon: <Gamepad size={18} /> },
-    accent: 'from-red-600 to-red-500',
+    headline: 'Collaborate on Interactive Tech',
+    subheadline:
+      'Interested in WebGL shaders, interactive demos, or real-time web mechanics? Reach out.',
+    primaryLabel: 'Send Project Brief',
+    preferIntake: false,
   },
   curious: {
-    headline: "Get in Touch",
-    subheadline: "Have questions or want to connect? I'd love to hear from you.",
-    cta: { text: "Send a Message", href: "mailto:", icon: <Mail size={18} /> },
-    secondaryCta: { text: "Use AI Intake", href: "/intake", icon: <MessageSquare size={18} /> },
-    accent: 'from-zinc-600 to-zinc-500',
+    headline: 'Get in Touch',
+    subheadline:
+      'Have a question, project idea, or opportunity in mind? Start a guided intake or write directly.',
+    primaryLabel: 'Start Guided Intake',
+    preferIntake: true,
   },
 };
 
-export function Contact({ email = 'hello@example.com', className }: ContactProps) {
-  const { persona, isAdapting } = usePersona();
-  const { ref, isRevealed } = useScrollReveal();
+export function Contact({ email, className }: ContactProps) {
+  const { persona } = usePersona();
   const config = PERSONA_CONTACT_CONFIG[persona];
+  const tokens = PERSONA_CONFIGS[persona].tokens;
 
   return (
     <section
       id="contact"
       data-section="contact"
-      className={cn('py-24 px-6', className)}
-      ref={ref}
+      className={cn('relative py-24 px-6', className)}
     >
-      <div className="max-w-4xl mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 30, scale: 0.98 }}
-          animate={isRevealed ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 30, scale: 0.98 }}
-          transition={{ duration: 0.6, type: 'spring', stiffness: 100 }}
-          className={cn(
-            'relative p-8 md:p-12 rounded-2xl overflow-hidden',
-            'bg-gradient-to-br from-zinc-900 to-zinc-950',
-            'border border-zinc-800',
-            'hover:border-zinc-700 transition-colors duration-300'
-          )}
+      <div className="mx-auto max-w-4xl">
+        <div
+          className="relative overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0c0d11] p-8 md:p-12"
+          style={{
+            boxShadow: `0 24px 80px -32px ${tokens.accentGlow}`,
+          }}
         >
-          {/* Animated accent gradient */}
-          <motion.div 
-            className={cn(
-              'absolute top-0 left-0 right-0 h-1 bg-gradient-to-r',
-              config.accent
-            )}
-            initial={{ scaleX: 0 }}
-            animate={isRevealed ? { scaleX: 1 } : { scaleX: 0 }}
-            transition={{ duration: 0.8, delay: 0.2 }}
-            style={{ transformOrigin: 'left' }}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-px"
+            style={{ backgroundColor: tokens.accentPrimary }}
           />
 
-          {/* Content */}
           <div className="text-center">
-            <motion.h2
-              key={`contact-headline-${persona}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-3xl md:text-4xl font-bold text-white mb-4"
-            >
+            <div className="mb-3 font-mono text-xs uppercase tracking-wider text-zinc-500">
+              Next Step
+            </div>
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-white md:text-4xl text-balance">
               {config.headline}
-            </motion.h2>
-            
-            <motion.p
-              key={`contact-subheadline-${persona}`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="text-zinc-400 text-lg mb-8 max-w-2xl mx-auto"
-            >
+            </h2>
+            <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-zinc-400">
               {config.subheadline}
-            </motion.p>
+            </p>
 
-            {/* CTAs */}
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <motion.a
-                href={config.cta.href === 'mailto:' ? `mailto:${email}` : config.cta.href}
+            <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link
+                href="/intake"
                 data-track="contact-cta-primary"
-                initial={{ opacity: 0, y: 10 }}
-                animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-                transition={{ delay: 0.4, duration: 0.4 }}
-                whileHover={{ 
-                  scale: 1.05, 
-                  boxShadow: '0 20px 40px -15px rgba(0, 0, 0, 0.5)'
-                }}
-                whileTap={{ scale: 0.98 }}
-                className={cn(
-                  'inline-flex items-center justify-center gap-2',
-                  'px-6 py-3 rounded-lg font-medium',
-                  'bg-gradient-to-r text-white',
-                  config.accent,
-                  'hover:opacity-90 transition-all duration-200'
-                )}
+                onClick={() => playFoley('click')}
+                className="inline-flex items-center justify-center gap-2 rounded-lg px-6 py-3 text-sm font-medium text-[#07070a] transition-opacity hover:opacity-90"
+                style={{ backgroundColor: tokens.accentPrimary }}
               >
-                {config.cta.icon}
-                {config.cta.text}
-              </motion.a>
+                {config.preferIntake ? (
+                  <Calendar className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <MessageSquare className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{config.primaryLabel}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
 
-              {config.secondaryCta && (
-                <motion.a
-                  href={config.secondaryCta.href === 'mailto:' ? `mailto:${email}` : config.secondaryCta.href}
+              {email && (
+                <a
+                  href={`mailto:${email}`}
                   data-track="contact-cta-secondary"
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-                  transition={{ delay: 0.5, duration: 0.4 }}
-                  whileHover={{ 
-                    scale: 1.05,
-                    backgroundColor: 'rgba(63, 63, 70, 0.5)'
-                  }}
-                  whileTap={{ scale: 0.98 }}
-                  className={cn(
-                    'inline-flex items-center justify-center gap-2',
-                    'px-6 py-3 rounded-lg font-medium',
-                    'border border-zinc-700 text-zinc-300',
-                    'hover:border-zinc-500',
-                    'transition-all duration-200'
-                  )}
+                  onClick={() => playFoley('click')}
+                  className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-[#12141b] px-6 py-3 text-sm font-medium text-zinc-200 transition-colors hover:border-white/[0.22] hover:text-white"
                 >
-                  {config.secondaryCta.icon}
-                  {config.secondaryCta.text}
-                </motion.a>
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                  <span>Send Direct Email</span>
+                </a>
               )}
             </div>
 
-            {/* Email display */}
-            <motion.p
-              initial={{ opacity: 0 }}
-              whileInView={{ opacity: 1 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.3 }}
-              className="mt-8 text-sm text-zinc-500"
-            >
-              Or email directly at{' '}
-              <a
-                href={`mailto:${email}`}
-                className="text-zinc-400 hover:text-white transition-colors underline underline-offset-4"
-              >
-                {email}
-              </a>
-            </motion.p>
+            {email && (
+              <p className="mt-7 font-mono text-xs text-zinc-500">
+                Direct:{' '}
+                <a
+                  href={`mailto:${email}`}
+                  className="text-zinc-300 underline decoration-white/20 underline-offset-4 transition-colors hover:text-white"
+                >
+                  {email}
+                </a>
+              </p>
+            )}
           </div>
-        </motion.div>
+        </div>
       </div>
     </section>
   );

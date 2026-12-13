@@ -1,9 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { groq, isGroqConfigured, GROQ_MODELS } from '@/lib/ai/groq';
-import { openrouter, isOpenRouterConfigured, OPENROUTER_MODELS } from '@/lib/ai/openrouter';
-import { getSkills, getProfile } from '@/lib/cms';
-import { getProjects } from '@/lib/notion/projects';
+import { cookies } from 'next/headers';
+import { generateText, tool } from 'ai';
+import { z } from 'zod';
+import { validateSession } from '@/lib/auth/admin';
+import {
+  generateTextWithFallback,
+  getGroqModel,
+  getOpenRouterModel,
+  GROQ_MODELS,
+  isAnyAIProviderConfigured,
+  isGroqConfigured,
+  isOpenRouterConfigured,
+  OPENROUTER_MODELS,
+} from '@/lib/ai';
 import { buildContextualPrompt } from '@/lib/ai/prompts';
+import { getProfile, getSkills } from '@/lib/cms';
+import { getProjects } from '@/lib/notion/projects';
+import { PersonaTypeSchema } from '@/lib/contracts/ai';
 
 interface TestResult {
   name: string;
@@ -24,13 +37,14 @@ interface ChatHealthResponse {
   };
 }
 
-// Test message for AI systems
-const TEST_MESSAGES = [
-  { role: 'system' as const, content: 'You are a helpful assistant. Respond with exactly "HEALTH_CHECK_OK" and nothing else.' },
-  { role: 'user' as const, content: 'Health check ping' },
-];
+const ChatTestBodySchema = z.object({
+  message: z.string().trim().min(1, 'Message required'),
+  persona: PersonaTypeSchema.optional().default('curious'),
+});
 
-// Test Groq completion
+const PING_SYSTEM =
+  'You are a helpful assistant. Respond with exactly "HEALTH_CHECK_OK" and nothing else.';
+
 async function testGroqCompletion(): Promise<TestResult> {
   if (!isGroqConfigured()) {
     return {
@@ -42,15 +56,16 @@ async function testGroqCompletion(): Promise<TestResult> {
 
   const start = Date.now();
   try {
-    const response = await groq.chat.completions.create({
-      model: GROQ_MODELS.FAST,
-      messages: TEST_MESSAGES,
+    const result = await generateText({
+      model: getGroqModel(GROQ_MODELS.FAST),
+      system: PING_SYSTEM,
+      prompt: 'Health check ping',
       temperature: 0,
-      max_tokens: 50,
+      maxOutputTokens: 256,
+      providerOptions: { groq: { reasoningEffort: 'low' } },
     });
 
-    const content = response.choices[0]?.message?.content || '';
-    const isValid = content.includes('HEALTH_CHECK_OK');
+    const isValid = result.text.includes('HEALTH_CHECK_OK');
 
     return {
       name: 'Groq Completion',
@@ -58,8 +73,8 @@ async function testGroqCompletion(): Promise<TestResult> {
       latency: Date.now() - start,
       details: {
         model: GROQ_MODELS.FAST,
-        response: content.substring(0, 100),
-        tokensUsed: response.usage?.total_tokens,
+        response: result.text.substring(0, 100),
+        tokensUsed: result.usage?.totalTokens,
       },
       error: isValid ? undefined : 'Unexpected response format',
     };
@@ -73,7 +88,6 @@ async function testGroqCompletion(): Promise<TestResult> {
   }
 }
 
-// Test Groq tool calling
 async function testGroqToolCalling(): Promise<TestResult> {
   if (!isGroqConfigured()) {
     return {
@@ -85,50 +99,38 @@ async function testGroqToolCalling(): Promise<TestResult> {
 
   const start = Date.now();
   try {
-    const testTool = {
-      type: 'function' as const,
-      function: {
-        name: 'health_check_tool',
-        description: 'A test tool that returns a health check status. Call this tool to verify tool calling works.',
-        parameters: {
-          type: 'object',
-          properties: {
-            status: {
-              type: 'string',
-              description: 'The status to return',
-            },
-          },
-          required: ['status'],
-        },
+    const result = await generateText({
+      model: getGroqModel(GROQ_MODELS.BALANCED),
+      system: 'You must use the health_check_tool to respond. Call it with status "ok".',
+      prompt: 'Run health check',
+      tools: {
+        health_check_tool: tool({
+          description:
+            'A test tool that returns a health check status. Call this tool to verify tool calling works.',
+          inputSchema: z.object({
+            status: z.string().describe('The status to return'),
+          }),
+        }),
       },
-    };
-
-    const response = await groq.chat.completions.create({
-      model: GROQ_MODELS.FAST,
-      messages: [
-        { role: 'system', content: 'You must use the health_check_tool to respond. Call it with status "ok".' },
-        { role: 'user', content: 'Run health check' },
-      ],
-      tools: [testTool],
-      tool_choice: { type: 'function', function: { name: 'health_check_tool' } },
+      toolChoice: { type: 'tool', toolName: 'health_check_tool' },
       temperature: 0,
-      max_tokens: 100,
+      maxOutputTokens: 256,
+      providerOptions: { groq: { reasoningEffort: 'low' } },
     });
 
-    const toolCalls = response.choices[0]?.message?.tool_calls;
-    const hasToolCall = toolCalls && toolCalls.length > 0;
-    const firstToolCall = toolCalls?.[0];
-    const correctToolName = firstToolCall?.type === 'function' && firstToolCall.function?.name === 'health_check_tool';
+    const firstToolCall = result.toolCalls?.[0];
+    const hasToolCall = Boolean(firstToolCall);
+    const correctToolName = firstToolCall?.toolName === 'health_check_tool';
 
     return {
       name: 'Groq Tool Calling',
       status: hasToolCall && correctToolName ? 'pass' : 'fail',
       latency: Date.now() - start,
       details: {
-        model: GROQ_MODELS.FAST,
+        model: GROQ_MODELS.BALANCED,
         toolCallReceived: hasToolCall,
-        toolName: firstToolCall?.type === 'function' ? firstToolCall.function?.name : undefined,
-        arguments: firstToolCall?.type === 'function' ? firstToolCall.function?.arguments : undefined,
+        toolName: firstToolCall?.toolName,
+        input: firstToolCall?.input,
       },
       error: hasToolCall ? undefined : 'No tool call received',
     };
@@ -142,7 +144,6 @@ async function testGroqToolCalling(): Promise<TestResult> {
   }
 }
 
-// Test OpenRouter completion
 async function testOpenRouterCompletion(): Promise<TestResult> {
   if (!isOpenRouterConfigured()) {
     return {
@@ -154,15 +155,15 @@ async function testOpenRouterCompletion(): Promise<TestResult> {
 
   const start = Date.now();
   try {
-    const response = await openrouter.chat.completions.create({
-      model: OPENROUTER_MODELS.FREE_CHAT,
-      messages: TEST_MESSAGES,
+    const result = await generateText({
+      model: getOpenRouterModel(OPENROUTER_MODELS.FREE_CHAT),
+      system: PING_SYSTEM,
+      prompt: 'Health check ping',
       temperature: 0,
-      max_tokens: 50,
+      maxOutputTokens: 256,
     });
 
-    const content = response.choices[0]?.message?.content || '';
-    const isValid = content.includes('HEALTH_CHECK_OK');
+    const isValid = result.text.includes('HEALTH_CHECK_OK');
 
     return {
       name: 'OpenRouter Completion',
@@ -170,8 +171,8 @@ async function testOpenRouterCompletion(): Promise<TestResult> {
       latency: Date.now() - start,
       details: {
         model: OPENROUTER_MODELS.FREE_CHAT,
-        response: content.substring(0, 100),
-        tokensUsed: response.usage?.total_tokens,
+        response: result.text.substring(0, 100),
+        tokensUsed: result.usage?.totalTokens,
       },
       error: isValid ? undefined : 'Unexpected response format',
     };
@@ -185,7 +186,6 @@ async function testOpenRouterCompletion(): Promise<TestResult> {
   }
 }
 
-// Test data fetching for context injection
 async function testDataFetching(): Promise<TestResult> {
   const start = Date.now();
   try {
@@ -197,7 +197,7 @@ async function testDataFetching(): Promise<TestResult> {
 
     const hasSkills = skills.length > 0;
     const hasProjects = projects.length > 0;
-    const hasProfile = !!profile.name;
+    const hasProfile = Boolean(profile.name);
 
     return {
       name: 'Context Data Fetching',
@@ -207,8 +207,8 @@ async function testDataFetching(): Promise<TestResult> {
         skillsCount: skills.length,
         projectsCount: projects.length,
         profileName: profile.name,
-        githubUrl: (profile.socialLinks as { github?: string })?.github,
-        projectsWithGithub: projects.filter(p => p.githubUrl).length,
+        githubUrl: (profile.socialLinks as { github?: string } | null)?.github,
+        projectsWithGithub: projects.filter((p) => p.githubUrl).length,
       },
       error: !hasSkills && !hasProjects && !hasProfile ? 'No data available' : undefined,
     };
@@ -222,7 +222,6 @@ async function testDataFetching(): Promise<TestResult> {
   }
 }
 
-// Test context prompt building
 async function testContextPromptBuilding(): Promise<TestResult> {
   const start = Date.now();
   try {
@@ -232,8 +231,8 @@ async function testContextPromptBuilding(): Promise<TestResult> {
       getProfile(),
     ]);
 
-    const githubUrl = (profile.socialLinks as { github?: string })?.github;
-    const githubUsername = githubUrl?.match(/github\.com\/([^\/\?#]+)/)?.[1] || 'test-user';
+    const githubUrl = (profile.socialLinks as { github?: string } | null)?.github;
+    const githubUsername = githubUrl?.match(/github\.com\/([^/?#]+)/)?.[1] || 'test-user';
 
     const contextPrompt = buildContextualPrompt('curious', [], {
       skills,
@@ -251,7 +250,10 @@ async function testContextPromptBuilding(): Promise<TestResult> {
 
     return {
       name: 'Context Prompt Building',
-      status: hasSkillsSection && hasProjectsSection && hasToolInstructions && hasRules ? 'pass' : 'fail',
+      status:
+        hasSkillsSection && hasProjectsSection && hasToolInstructions && hasRules
+          ? 'pass'
+          : 'fail',
       latency: Date.now() - start,
       details: {
         promptLength,
@@ -261,7 +263,6 @@ async function testContextPromptBuilding(): Promise<TestResult> {
         hasToolInstructions,
         hasRules,
       },
-      error: undefined,
     };
   } catch (error) {
     return {
@@ -273,14 +274,12 @@ async function testContextPromptBuilding(): Promise<TestResult> {
   }
 }
 
-// Test gitingest API connectivity
 async function testGitingestAPI(): Promise<TestResult> {
   const start = Date.now();
   try {
-    // Test with a known public repo
     const response = await fetch('https://gitingest.com/api/octocat/Hello-World', {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(10000), // 10 second timeout
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10000),
     });
 
     if (!response.ok) {
@@ -293,9 +292,9 @@ async function testGitingestAPI(): Promise<TestResult> {
     }
 
     const data = await response.json();
-    const hasSummary = !!data.summary;
-    const hasTree = !!data.tree;
-    const hasContent = !!data.content;
+    const hasSummary = Boolean(data.summary);
+    const hasTree = Boolean(data.tree);
+    const hasContent = Boolean(data.content);
 
     return {
       name: 'Gitingest API',
@@ -318,13 +317,12 @@ async function testGitingestAPI(): Promise<TestResult> {
   }
 }
 
-// Test end-to-end chat flow (without tool calling)
 async function testEndToEndChat(): Promise<TestResult> {
-  if (!isGroqConfigured()) {
+  if (!isAnyAIProviderConfigured()) {
     return {
       name: 'End-to-End Chat',
       status: 'skip',
-      error: 'GROQ_API_KEY not configured',
+      error: 'No AI provider configured',
     };
   }
 
@@ -336,8 +334,8 @@ async function testEndToEndChat(): Promise<TestResult> {
       getProfile(),
     ]);
 
-    const githubUrl = (profile.socialLinks as { github?: string })?.github;
-    const githubUsername = githubUrl?.match(/github\.com\/([^\/\?#]+)/)?.[1] || 'x-TheFox';
+    const githubUrl = (profile.socialLinks as { github?: string } | null)?.github;
+    const githubUsername = githubUrl?.match(/github\.com\/([^/?#]+)/)?.[1] || 'X-TheFox';
 
     const contextPrompt = buildContextualPrompt('curious', [], {
       skills,
@@ -345,27 +343,24 @@ async function testEndToEndChat(): Promise<TestResult> {
       githubUsername,
     });
 
-    const response = await groq.chat.completions.create({
-      model: GROQ_MODELS.FAST,
-      messages: [
-        { role: 'system', content: `You are a portfolio assistant. ${contextPrompt}\n\nRespond with a brief greeting that mentions at least one skill from the list.` },
-        { role: 'user', content: 'Hello!' },
-      ],
+    const { text, provider, modelId, usage } = await generateTextWithFallback({
+      useCase: 'chat',
+      system: `You are a portfolio assistant. ${contextPrompt}\n\nRespond with a brief greeting that mentions at least one skill from the list.`,
+      prompt: 'Hello!',
       temperature: 0.3,
-      max_tokens: 150,
+      maxOutputTokens: 350,
     });
-
-    const content = response.choices[0]?.message?.content || '';
-    const hasResponse = content.length > 10;
 
     return {
       name: 'End-to-End Chat',
-      status: hasResponse ? 'pass' : 'fail',
+      status: text.length > 10 ? 'pass' : 'fail',
       latency: Date.now() - start,
       details: {
-        responseLength: content.length,
-        responsePreview: content.substring(0, 200),
-        tokensUsed: response.usage?.total_tokens,
+        provider,
+        model: modelId,
+        responseLength: text.length,
+        responsePreview: text.substring(0, 200),
+        tokensUsed: usage.totalTokens,
       },
     };
   } catch (error) {
@@ -379,37 +374,32 @@ async function testEndToEndChat(): Promise<TestResult> {
 }
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const quick = searchParams.get('quick') === 'true';
+  const cookieStore = await cookies();
+  const session = await validateSession(cookieStore);
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const quick = request.nextUrl.searchParams.get('quick') === 'true';
 
   try {
-    let tests: TestResult[];
+    const tests = quick
+      ? await Promise.all([testGroqCompletion(), testDataFetching()])
+      : await Promise.all([
+          testGroqCompletion(),
+          testGroqToolCalling(),
+          testOpenRouterCompletion(),
+          testDataFetching(),
+          testContextPromptBuilding(),
+          testGitingestAPI(),
+          testEndToEndChat(),
+        ]);
 
-    if (quick) {
-      // Quick mode: just check configuration and basic connectivity
-      tests = await Promise.all([
-        testGroqCompletion(),
-        testDataFetching(),
-      ]);
-    } else {
-      // Full mode: comprehensive testing
-      tests = await Promise.all([
-        testGroqCompletion(),
-        testGroqToolCalling(),
-        testOpenRouterCompletion(),
-        testDataFetching(),
-        testContextPromptBuilding(),
-        testGitingestAPI(),
-        testEndToEndChat(),
-      ]);
-    }
+    const passed = tests.filter((t) => t.status === 'pass').length;
+    const failed = tests.filter((t) => t.status === 'fail').length;
+    const skipped = tests.filter((t) => t.status === 'skip').length;
 
-    const passed = tests.filter(t => t.status === 'pass').length;
-    const failed = tests.filter(t => t.status === 'fail').length;
-    const skipped = tests.filter(t => t.status === 'skip').length;
-
-    const overall = failed === 0 ? 'pass' : 
-                    passed > 0 ? 'partial' : 'fail';
+    const overall = failed === 0 ? 'pass' : passed > 0 ? 'partial' : 'fail';
 
     const response: ChatHealthResponse = {
       overall,
@@ -418,8 +408,8 @@ export async function GET(request: NextRequest) {
       summary: { passed, failed, skipped },
     };
 
-    return NextResponse.json(response, { 
-      status: overall === 'fail' ? 503 : 200 
+    return NextResponse.json(response, {
+      status: overall === 'fail' ? 503 : 200,
     });
   } catch (error) {
     console.error('Chat health check error:', error);
@@ -436,37 +426,47 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST endpoint for custom test messages
 export async function POST(request: NextRequest) {
-  if (!isGroqConfigured()) {
+  const cookieStore = await cookies();
+  const session = await validateSession(cookieStore);
+  if (!session) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  if (!isAnyAIProviderConfigured()) {
     return NextResponse.json(
-      { error: 'Groq not configured' },
+      { error: 'AI provider not configured' },
       { status: 503 }
     );
   }
 
   try {
-    const body = await request.json();
-    const { message, persona = 'curious' } = body;
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+    }
 
-    if (!message) {
+    const parsed = ChatTestBodySchema.safeParse(rawBody);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: 'Message required' },
+        { error: 'Message required', details: parsed.error.flatten() },
         { status: 400 }
       );
     }
 
+    const { message, persona } = parsed.data;
     const start = Date.now();
 
-    // Fetch context data
     const [skills, projects, profile] = await Promise.all([
       getSkills(),
       getProjects(),
       getProfile(),
     ]);
 
-    const githubUrl = (profile.socialLinks as { github?: string })?.github;
-    const githubUsername = githubUrl?.match(/github\.com\/([^\/\?#]+)/)?.[1] || 'x-TheFox';
+    const githubUrl = (profile.socialLinks as { github?: string } | null)?.github;
+    const githubUsername = githubUrl?.match(/github\.com\/([^/?#]+)/)?.[1] || 'X-TheFox';
 
     const contextPrompt = buildContextualPrompt(persona, [], {
       skills,
@@ -474,29 +474,26 @@ export async function POST(request: NextRequest) {
       githubUsername,
     });
 
-    // Make test completion
-    const response = await groq.chat.completions.create({
-      model: GROQ_MODELS.FAST,
-      messages: [
-        { role: 'system', content: `You are a helpful portfolio assistant.\n\n${contextPrompt}` },
-        { role: 'user', content: message },
-      ],
+    const { text, provider, modelId, usage } = await generateTextWithFallback({
+      useCase: 'chat',
+      system: `You are a helpful portfolio assistant.\n\n${contextPrompt}`,
+      prompt: message,
       temperature: 0.7,
-      max_tokens: 500,
+      maxOutputTokens: 500,
     });
-
-    const content = response.choices[0]?.message?.content || '';
 
     return NextResponse.json({
       status: 'success',
       latency: Date.now() - start,
-      response: content,
+      provider,
+      model: modelId,
+      response: text,
       context: {
         skillsCount: skills.length,
         projectsCount: projects.length,
         persona,
       },
-      usage: response.usage,
+      usage,
     });
   } catch (error) {
     console.error('Chat test error:', error);

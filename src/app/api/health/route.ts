@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { db, isDatabaseReady, sessions } from '@/lib/db';
+import { db, isDatabaseReady } from '@/lib/db';
 import { isNotionConfigured } from '@/lib/notion/client';
 import { sql } from 'drizzle-orm';
 
@@ -23,7 +23,10 @@ interface HealthCheckResponse {
       groq: boolean;
       openrouter: boolean;
       uploadthing: boolean;
+      gemini: boolean;
       adminSecret: boolean;
+      mcpApiKey: boolean;
+      cronSecret: boolean;
     };
   };
 }
@@ -214,7 +217,10 @@ function checkEnvVars(): {
   groq: boolean;
   openrouter: boolean;
   uploadthing: boolean;
+  gemini: boolean;
   adminSecret: boolean;
+  mcpApiKey: boolean;
+  cronSecret: boolean;
 } {
   return {
     database: !!process.env.DATABASE_URL,
@@ -222,7 +228,10 @@ function checkEnvVars(): {
     groq: !!process.env.GROQ_API_KEY,
     openrouter: !!process.env.OPENROUTER_API_KEY,
     uploadthing: !!process.env.UPLOADTHING_TOKEN,
+    gemini: !!process.env.GENAI_API_KEY,
     adminSecret: !!process.env.ADMIN_SECRET,
+    mcpApiKey: !!process.env.MCP_API_KEY,
+    cronSecret: !!process.env.CRON_SECRET,
   };
 }
 

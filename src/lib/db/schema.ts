@@ -163,6 +163,29 @@ export const nowPages = pgTable('now_pages', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
+// Experiences - work history
+export const experiences = pgTable('experiences', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  slug: text('slug').notNull().unique(),
+  company: text('company').notNull(),
+  role: text('role').notNull(),
+  period: text('period').notNull(),
+  location: text('location'),
+  startDate: text('start_date'),
+  endDate: text('end_date'),
+  current: boolean('current').default(false).notNull(),
+  description: text('description').default('').notNull(),
+  achievements: jsonb('achievements').$type<string[]>().default([]).notNull(),
+  techStack: jsonb('tech_stack').$type<string[]>().default([]).notNull(),
+  teamSize: integer('team_size'),
+  featured: boolean('featured').default(false).notNull(),
+  sortOrder: integer('sort_order').default(0).notNull(),
+  source: varchar('source', { length: 20 }).default('local').notNull(),
+  notionId: text('notion_id'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
 // Admin sessions for authentication
 export const adminSessions = pgTable('admin_sessions', {
   id: uuid('id').defaultRandom().primaryKey(),
@@ -202,6 +225,8 @@ export type ProjectRecord = typeof projects.$inferSelect;
 export type NewProjectRecord = typeof projects.$inferInsert;
 export type NowPageRecord = typeof nowPages.$inferSelect;
 export type NewNowPageRecord = typeof nowPages.$inferInsert;
+export type ExperienceRecord = typeof experiences.$inferSelect;
+export type NewExperienceRecord = typeof experiences.$inferInsert;
 export type SyncLogEntry = typeof syncLog.$inferSelect;
 export type NewSyncLogEntry = typeof syncLog.$inferInsert;
 
@@ -267,3 +292,66 @@ export type BehaviorLog = typeof behaviorLogs.$inferSelect;
 export type NewBehaviorLog = typeof behaviorLogs.$inferInsert;
 export type AggregatedBehavior = typeof aggregatedBehaviors.$inferSelect;
 export type NewAggregatedBehavior = typeof aggregatedBehaviors.$inferInsert;
+
+// ============================================
+// MCP OAUTH 2.1 TABLES
+// ============================================
+
+// Registered MCP OAuth clients (Dynamic Client Registration RFC 7591 + cached CIMD clients)
+export const mcpOauthClients = pgTable('mcp_oauth_clients', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  clientId: text('client_id').notNull().unique(),
+  clientSecretHash: text('client_secret_hash'),
+  clientName: text('client_name').notNull().default('MCP Connector'),
+  redirectUris: jsonb('redirect_uris').$type<string[]>().notNull(),
+  grantTypes: jsonb('grant_types')
+    .$type<string[]>()
+    .default(['authorization_code', 'refresh_token'])
+    .notNull(),
+  tokenEndpointAuthMethod: varchar('token_endpoint_auth_method', { length: 50 })
+    .default('none')
+    .notNull(),
+  isMetadataClient: boolean('is_metadata_client').default(false).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+// Single-use PKCE authorization codes (TTL: 5 minutes)
+export const mcpOauthCodes = pgTable('mcp_oauth_codes', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  codeHash: text('code_hash').notNull().unique(),
+  clientId: text('client_id').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  codeChallengeMethod: varchar('code_challenge_method', { length: 16 })
+    .default('S256')
+    .notNull(),
+  scope: text('scope').default('portfolio:admin').notNull(),
+  resource: text('resource'),
+  expiresAt: timestamp('expires_at').notNull(),
+  consumedAt: timestamp('consumed_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+// Revocable OAuth access + refresh tokens for connected AI apps
+export const mcpOauthTokens = pgTable('mcp_oauth_tokens', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull().default('MCP Connector'),
+  accessTokenHash: text('access_token_hash').notNull().unique(),
+  refreshTokenHash: text('refresh_token_hash').unique(),
+  scope: text('scope').default('portfolio:admin').notNull(),
+  resource: text('resource'),
+  expiresAt: timestamp('expires_at').notNull(),
+  refreshExpiresAt: timestamp('refresh_expires_at').notNull(),
+  lastUsedAt: timestamp('last_used_at'),
+  revokedAt: timestamp('revoked_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export type McpOauthClient = typeof mcpOauthClients.$inferSelect;
+export type NewMcpOauthClient = typeof mcpOauthClients.$inferInsert;
+export type McpOauthCode = typeof mcpOauthCodes.$inferSelect;
+export type NewMcpOauthCode = typeof mcpOauthCodes.$inferInsert;
+export type McpOauthToken = typeof mcpOauthTokens.$inferSelect;
+export type NewMcpOauthToken = typeof mcpOauthTokens.$inferInsert;

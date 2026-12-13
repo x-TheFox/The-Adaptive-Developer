@@ -1,16 +1,117 @@
 'use client';
 
-import { useState, useEffect, useCallback, createContext, useContext, useRef } from 'react';
-import { PersonaType, PersonaClassification, DEFAULT_PERSONA } from '@/types/persona';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  DEFAULT_PERSONA,
+  PERSONA_CONFIGS,
+  PERSONA_TYPES,
+  type PersonaClassification,
+  type PersonaType,
+} from '@/types/persona';
 import { generateFingerprint } from '@/lib/utils';
+import { useExperienceStore } from '@/stores/experience-store';
 
-interface PersonaContextValue {
+const SESSION_ID_KEY = 'portfolio_session_id';
+const CACHED_PERSONA_KEY = 'portfolio_persona';
+const MANUAL_PERSONA_KEY = 'portfolio_manual_persona';
+const DEV_FORCED_PERSONA_KEY = 'dev_forced_persona';
+const CONSENT_KEY = 'portfolio_tracking_consent';
+
+function isPersonaType(value: string | null | undefined): value is PersonaType {
+  return Boolean(value && (PERSONA_TYPES as readonly string[]).includes(value));
+}
+
+function getStorage(kind: 'local' | 'session'): Storage | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const storage = kind === 'local' ? window.localStorage : window.sessionStorage;
+    if (!storage || typeof storage.getItem !== 'function') return null;
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
+function readStorage(kind: 'local' | 'session', key: string): string | null {
+  try {
+    return getStorage(kind)?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(kind: 'local' | 'session', key: string, value: string): void {
+  try {
+    getStorage(kind)?.setItem(key, value);
+  } catch {
+    // Ignore storage write errors in restricted contexts
+  }
+}
+
+function removeStorage(kind: 'local' | 'session', key: string): void {
+  try {
+    getStorage(kind)?.removeItem(key);
+  } catch {
+    // Ignore storage remove errors in restricted contexts
+  }
+}
+
+function syncPersonaToDom(persona: PersonaType): void {
+  if (typeof document === 'undefined') return;
+  const config = PERSONA_CONFIGS[persona];
+  const root = document.documentElement;
+  root.setAttribute('data-persona', persona);
+  root.setAttribute('data-scroll-physics', config.scrollPhysics);
+  root.style.setProperty('--accent-primary', config.tokens.accentPrimary);
+  root.style.setProperty('--accent-secondary', config.tokens.accentSecondary);
+  root.style.setProperty('--accent-glow', config.tokens.accentGlow);
+  root.style.setProperty('--surface-tint', config.tokens.surfaceTint);
+  root.style.setProperty('--border-accent', config.tokens.borderAccent);
+
+  // Reset gamer-specific voxel snap if switching away from gamer mode
+  const store = useExperienceStore.getState();
+  if (persona !== 'gamer' && store.telemetry.voxelSnap) {
+    store.setVoxelSnap(false);
+  }
+}
+
+function syncPersonaToUrl(persona: PersonaType | 'auto'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    const currentParam = url.searchParams.get('persona');
+    if (persona === 'auto') {
+      if (currentParam === null) return;
+      url.searchParams.delete('persona');
+    } else {
+      if (currentParam === persona) return;
+      url.searchParams.set('persona', persona);
+    }
+    const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, '', nextUrl);
+  } catch {
+    // Ignore history API issues in restricted environments
+  }
+}
+
+export interface PersonaContextValue {
   persona: PersonaType;
   confidence: number;
   classification: PersonaClassification | null;
   isLoading: boolean;
   isAdapting: boolean;
   sessionId: string | null;
+  manualPersona: PersonaType | 'auto';
+  isLocked: boolean;
+  setManualPersona: (persona: PersonaType | 'auto') => void;
   refreshPersona: () => Promise<void>;
   // Dev tools
   forcePersona: (persona: PersonaType | null) => void;
@@ -21,9 +122,12 @@ const PersonaContext = createContext<PersonaContextValue>({
   persona: DEFAULT_PERSONA,
   confidence: 0,
   classification: null,
-  isLoading: true,
+  isLoading: false,
   isAdapting: false,
   sessionId: null,
+  manualPersona: 'auto',
+  isLocked: false,
+  setManualPersona: () => {},
   refreshPersona: async () => {},
   forcePersona: () => {},
   forcedPersona: null,
@@ -34,167 +138,268 @@ export function usePersona() {
 }
 
 interface PersonaProviderProps {
-  children: React.ReactNode;
+  children: ReactNode;
 }
 
 export function PersonaProvider({ children }: PersonaProviderProps) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [classification, setClassification] = useState<PersonaClassification | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
   const [isAdapting, setIsAdapting] = useState(false);
+  const [manualPersona, setManualPersonaState] = useState<PersonaType | 'auto'>('auto');
   const [forcedPersona, setForcedPersona] = useState<PersonaType | null>(null);
-  
-  // Use refs to avoid infinite loops in callbacks
+  const [consentGiven, setConsentGiven] = useState<boolean>(false);
+
   const lastClassifiedAtRef = useRef(0);
   const classificationRef = useRef<PersonaClassification | null>(null);
+  const manualPersonaRef = useRef<PersonaType | 'auto'>('auto');
+  const forcedPersonaRef = useRef<PersonaType | null>(null);
   const isInitializedRef = useRef(false);
 
-  // Keep ref in sync
   useEffect(() => {
     classificationRef.current = classification;
   }, [classification]);
 
-  // Load forced persona from sessionStorage (dev only)
   useEffect(() => {
-    if (process.env.NODE_ENV === 'development') {
-      const stored = sessionStorage.getItem('dev_forced_persona');
-      if (stored) {
-        setForcedPersona(stored as PersonaType);
-      }
-    }
-  }, []);
+    manualPersonaRef.current = manualPersona;
+  }, [manualPersona]);
 
-  // Force persona function (dev only)
-  const forcePersona = useCallback((persona: PersonaType | null) => {
-    if (process.env.NODE_ENV !== 'development') return;
-    
-    setForcedPersona(persona);
-    if (persona) {
-      sessionStorage.setItem('dev_forced_persona', persona);
-    } else {
-      sessionStorage.removeItem('dev_forced_persona');
-    }
-  }, []);
+  useEffect(() => {
+    forcedPersonaRef.current = forcedPersona;
+  }, [forcedPersona]);
 
-  // Initialize session on mount
+  // Initialize URL ?persona=, sessionStorage lock, consent, and cached AI classification on mount
   useEffect(() => {
     if (isInitializedRef.current) return;
     isInitializedRef.current = true;
-    
-    const initSession = async () => {
-      // Check for existing session
-      let existingSessionId = localStorage.getItem('portfolio_session_id');
-      
-      if (!existingSessionId) {
-        // Generate new session based on fingerprint
-        const fingerprint = await generateFingerprint();
-        existingSessionId = fingerprint;
-        localStorage.setItem('portfolio_session_id', existingSessionId);
-      }
-      
-      // Check for cached persona
-      const cached = localStorage.getItem('portfolio_persona');
-      if (cached) {
-        try {
-          const parsed = JSON.parse(cached);
+
+    let existingSessionId = readStorage('local', SESSION_ID_KEY);
+    if (!existingSessionId) {
+      const fingerprint = generateFingerprint();
+      existingSessionId = fingerprint !== 'server' ? `fp_${fingerprint}` : 'session_anon';
+      writeStorage('local', SESSION_ID_KEY, existingSessionId);
+    }
+    setSessionId(existingSessionId);
+
+    // Read tracking consent
+    setConsentGiven(readStorage('local', CONSENT_KEY) === 'true');
+
+    // Read cached classification (used when unlocked & consented)
+    const cached = readStorage('local', CACHED_PERSONA_KEY);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached) as PersonaClassification;
+        if (isPersonaType(parsed?.persona)) {
           setClassification(parsed);
           classificationRef.current = parsed;
-        } catch {
-          // Invalid cache
         }
+      } catch {
+        // Ignore invalid cache
       }
-      
-      setSessionId(existingSessionId);
-      setIsLoading(false);
-    };
+    }
 
-    initSession();
+    // Resolve URL ?persona= or sessionStorage lock
+    const params = new URLSearchParams(window.location.search);
+    const urlPersona = params.get('persona');
+    if (isPersonaType(urlPersona)) {
+      setManualPersonaState(urlPersona);
+      manualPersonaRef.current = urlPersona;
+      writeStorage('session', MANUAL_PERSONA_KEY, urlPersona);
+    } else if (urlPersona === 'auto') {
+      setManualPersonaState('auto');
+      manualPersonaRef.current = 'auto';
+      removeStorage('session', MANUAL_PERSONA_KEY);
+      syncPersonaToUrl('auto');
+    } else {
+      const storedManual = readStorage('session', MANUAL_PERSONA_KEY);
+      if (isPersonaType(storedManual)) {
+        setManualPersonaState(storedManual);
+        manualPersonaRef.current = storedManual;
+        syncPersonaToUrl(storedManual);
+      }
+    }
+
+    if (process.env.NODE_ENV === 'development') {
+      const storedForced = readStorage('session', DEV_FORCED_PERSONA_KEY);
+      if (isPersonaType(storedForced)) {
+        setForcedPersona(storedForced);
+        forcedPersonaRef.current = storedForced;
+      }
+    }
   }, []);
 
-  const classifyPersona = useCallback(async () => {
-    if (!sessionId) {
-      return;
+  // Listen to tracking consent changes from ConsentBanner
+  useEffect(() => {
+    const handleConsentChange = (event: Event) => {
+      const custom = event as CustomEvent<{ given: boolean }>;
+      setConsentGiven(Boolean(custom.detail?.given));
+    };
+
+    window.addEventListener('consent-change', handleConsentChange);
+    return () => window.removeEventListener('consent-change', handleConsentChange);
+  }, []);
+
+  // Keep ?persona= synced on browser Back/Forward
+  useEffect(() => {
+    const handlePopState = () => {
+      const urlPersona = new URLSearchParams(window.location.search).get('persona');
+      if (isPersonaType(urlPersona)) {
+        setManualPersonaState(urlPersona);
+        manualPersonaRef.current = urlPersona;
+        writeStorage('session', MANUAL_PERSONA_KEY, urlPersona);
+      } else {
+        setManualPersonaState('auto');
+        manualPersonaRef.current = 'auto';
+        removeStorage('session', MANUAL_PERSONA_KEY);
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const setManualPersona = useCallback((next: PersonaType | 'auto') => {
+    setManualPersonaState(next);
+    manualPersonaRef.current = next;
+
+    if (next === 'auto') {
+      removeStorage('session', MANUAL_PERSONA_KEY);
+      syncPersonaToUrl('auto');
+    } else {
+      writeStorage('session', MANUAL_PERSONA_KEY, next);
+      syncPersonaToUrl(next);
     }
+  }, []);
 
-    // Prevent too-frequent classification (min 30 seconds between calls)
-    const now = Date.now();
-    if (now - lastClassifiedAtRef.current < 30000 && classificationRef.current) {
-      return;
+  const forcePersona = useCallback((next: PersonaType | null) => {
+    if (process.env.NODE_ENV !== 'development') return;
+    setForcedPersona(next);
+    forcedPersonaRef.current = next;
+    if (next) {
+      writeStorage('session', DEV_FORCED_PERSONA_KEY, next);
+    } else {
+      removeStorage('session', DEV_FORCED_PERSONA_KEY);
     }
+  }, []);
 
-    try {
-      setIsAdapting(true);
-      
-      const response = await fetch('/api/persona/classify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, useAI: true }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        if (data.success && data.classification) {
-          // Only update if persona changed or confidence improved
-          const current = classificationRef.current;
-          if (
-            !current ||
-            data.classification.persona !== current.persona ||
-            data.classification.confidence > current.confidence
-          ) {
-            setClassification(data.classification);
-            classificationRef.current = data.classification;
-          }
-        }
+  const runClassification = useCallback(
+    async (forceRun = false) => {
+      if (!sessionId) return;
+      if (!forceRun && (!consentGiven || manualPersonaRef.current !== 'auto' || forcedPersonaRef.current)) {
+        return;
       }
 
-      lastClassifiedAtRef.current = now;
-    } catch (error) {
-      console.error('Failed to classify persona:', error);
-    } finally {
-      // Slight delay before removing adapting state (for animation)
-      setTimeout(() => setIsAdapting(false), 500);
+      const now = Date.now();
+      if (!forceRun && now - lastClassifiedAtRef.current < 30000 && classificationRef.current) {
+        return;
+      }
+
+      try {
+        setIsAdapting(true);
+        const response = await fetch('/api/persona/classify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, useAI: true }),
+        });
+
+        if (response.ok) {
+          const data = (await response.json()) as {
+            success?: boolean;
+            classification?: PersonaClassification;
+          };
+          if (data.success && data.classification && isPersonaType(data.classification.persona)) {
+            const current = classificationRef.current;
+            if (
+              !current ||
+              data.classification.persona !== current.persona ||
+              data.classification.confidence > current.confidence
+            ) {
+              setClassification(data.classification);
+              classificationRef.current = data.classification;
+            }
+          }
+        }
+        lastClassifiedAtRef.current = now;
+      } catch (error) {
+        console.error('Failed to classify persona:', error);
+      } finally {
+        setTimeout(() => setIsAdapting(false), 400);
+      }
+    },
+    [sessionId, consentGiven]
+  );
+
+  const refreshPersona = useCallback(async () => {
+    await runClassification(true);
+  }, [runClassification]);
+
+  // Background AI classification ONLY runs when unlocked ('auto') and consent given
+  useEffect(() => {
+    if (!sessionId || !consentGiven || manualPersona !== 'auto' || forcedPersona) {
+      return;
     }
-  }, [sessionId]);
 
-  // Initial classification after session is ready
-  useEffect(() => {
-    if (!sessionId) return;
+    const timer = setTimeout(() => {
+      void runClassification(false);
+    }, 5000);
 
-    // Wait a bit for behavior data to accumulate
-    const timer = setTimeout(classifyPersona, 5000);
-    return () => clearTimeout(timer);
-  }, [sessionId, classifyPersona]);
+    const interval = setInterval(() => {
+      void runClassification(false);
+    }, 120000);
 
-  // Re-classify periodically (every 2 minutes while active)
-  useEffect(() => {
-    if (!sessionId) return;
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+    };
+  }, [sessionId, consentGiven, manualPersona, forcedPersona, runClassification]);
 
-    const interval = setInterval(classifyPersona, 120000);
-    return () => clearInterval(interval);
-  }, [sessionId, classifyPersona]);
-
-  // Cache classification
   useEffect(() => {
     if (classification) {
-      localStorage.setItem('portfolio_persona', JSON.stringify(classification));
+      writeStorage('local', CACHED_PERSONA_KEY, JSON.stringify(classification));
     }
   }, [classification]);
 
+  const activePersona: PersonaType =
+    forcedPersona ??
+    (manualPersona !== 'auto'
+      ? manualPersona
+      : consentGiven && classification?.persona
+        ? classification.persona
+        : DEFAULT_PERSONA);
+
+  // Sync <html data-persona="...">, CSS variables, and ExperienceStore
+  useEffect(() => {
+    syncPersonaToDom(activePersona);
+  }, [activePersona]);
+
+  const activeConfidence =
+    forcedPersona || manualPersona !== 'auto'
+      ? 1
+      : consentGiven
+        ? (classification?.confidence ?? 0)
+        : 0;
+
+  const activeClassification: PersonaClassification | null = forcedPersona
+    ? { persona: forcedPersona, confidence: 1, mood: 'focused' }
+    : manualPersona !== 'auto'
+      ? { persona: manualPersona, confidence: 1, mood: 'focused' }
+      : consentGiven
+        ? classification
+        : null;
+
   const value: PersonaContextValue = {
-    persona: forcedPersona ?? classification?.persona ?? DEFAULT_PERSONA,
-    confidence: forcedPersona ? 1 : (classification?.confidence ?? 0),
-    classification: forcedPersona ? { persona: forcedPersona, confidence: 1, mood: 'focused' } : classification,
-    isLoading,
+    persona: activePersona,
+    confidence: activeConfidence,
+    classification: activeClassification,
+    isLoading: false,
     isAdapting,
     sessionId,
-    refreshPersona: classifyPersona,
+    manualPersona,
+    isLocked: manualPersona !== 'auto' || forcedPersona !== null,
+    setManualPersona,
+    refreshPersona,
     forcePersona,
     forcedPersona,
   };
 
-  return (
-    <PersonaContext.Provider value={value}>
-      {children}
-    </PersonaContext.Provider>
-  );
+  return <PersonaContext.Provider value={value}>{children}</PersonaContext.Provider>;
 }

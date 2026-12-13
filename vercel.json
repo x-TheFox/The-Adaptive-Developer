@@ -7,9 +7,6 @@
     }
   ],
   "functions": {
-    "src/app/api/track/route.ts": {
-      "runtime": "edge@2.0.0"
-    },
     "src/app/api/chat/route.ts": {
       "maxDuration": 60
     },
@@ -17,6 +14,12 @@
       "maxDuration": 15
     },
     "src/app/api/intake/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/api/mcp/route.ts": {
+      "maxDuration": 60
+    },
+    "src/app/mcp/route.ts": {
       "maxDuration": 60
     }
   },
@@ -26,11 +29,87 @@
       "headers": [
         {
           "key": "Access-Control-Allow-Origin",
+          "value": "https://samadrian.pro"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, PUT, DELETE, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type, Authorization, Mcp-Session-Id"
+        }
+      ]
+    },
+    {
+      "source": "/mcp",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
           "value": "*"
         },
         {
           "key": "Access-Control-Allow-Methods",
-          "value": "GET, POST, OPTIONS"
+          "value": "GET, POST, DELETE, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version"
+        },
+        {
+          "key": "Access-Control-Expose-Headers",
+          "value": "WWW-Authenticate, Mcp-Session-Id"
+        }
+      ]
+    },
+    {
+      "source": "/api/mcp",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, POST, DELETE, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type, Authorization, Mcp-Session-Id, Mcp-Protocol-Version"
+        },
+        {
+          "key": "Access-Control-Expose-Headers",
+          "value": "WWW-Authenticate, Mcp-Session-Id"
+        }
+      ]
+    },
+    {
+      "source": "/.well-known/(.*)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "GET, OPTIONS"
+        },
+        {
+          "key": "Access-Control-Allow-Headers",
+          "value": "Content-Type, Authorization, Mcp-Protocol-Version"
+        }
+      ]
+    },
+    {
+      "source": "/api/oauth/(register|token|revoke)",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        },
+        {
+          "key": "Access-Control-Allow-Methods",
+          "value": "POST, OPTIONS"
         },
         {
           "key": "Access-Control-Allow-Headers",

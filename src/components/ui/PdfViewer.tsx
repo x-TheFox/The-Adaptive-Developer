@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2, Minimize2, X, Download, Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -45,7 +45,6 @@ export function PdfViewer({
   const [scale, setScale] = useState(1.0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [containerWidth, setContainerWidth] = useState<number>(800);
-  const [cssLoaded, setCssLoaded] = useState(false);
 
   // Load react-pdf CSS on client side
   useEffect(() => {
@@ -53,7 +52,6 @@ export function PdfViewer({
     import('react-pdf/dist/Page/AnnotationLayer.css');
     // @ts-expect-error - Dynamic CSS import for client-side only
     import('react-pdf/dist/Page/TextLayer.css');
-    setCssLoaded(true);
   }, []);
 
   // Cache PDF data with react-query
@@ -104,10 +102,10 @@ export function PdfViewer({
   const toggleFullscreen = () => setIsFullscreen(prev => !prev);
 
   const containerClasses = isFullscreen
-    ? 'fixed inset-0 z-50 bg-zinc-900'
+    ? 'fixed inset-0 z-50 bg-[#07070a] text-zinc-100'
     : embedded
-      ? `relative bg-zinc-100 dark:bg-zinc-900 rounded-lg ${className}`
-      : `relative bg-zinc-100 dark:bg-zinc-900 rounded-lg shadow-xl ${className}`;
+      ? `relative bg-[#0c0d11] text-zinc-100 border border-white/[0.08] rounded-xl ${className}`
+      : `relative bg-[#0c0d11] text-zinc-100 border border-white/[0.08] rounded-xl shadow-xl ${className}`;
 
   if (error) {
     return (
@@ -130,15 +128,15 @@ export function PdfViewer({
   return (
     <div className={containerClasses} id="pdf-container">
       {/* Header */}
-      <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-zinc-100 dark:bg-zinc-800 border-b border-zinc-200 dark:border-zinc-700 rounded-t-lg">
+      <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-[#0c0d11]/95 backdrop-blur border-b border-white/[0.08] rounded-t-xl">
         <div className="flex items-center gap-4">
           {title && (
-            <h3 className="font-medium text-zinc-900 dark:text-zinc-100 truncate max-w-[200px]">
+            <h3 className="font-medium text-zinc-100 truncate max-w-[200px]">
               {title}
             </h3>
           )}
           <span className="text-sm text-zinc-500">
-            {numPages > 0 ? `Page ${pageNumber} of ${numPages}` : 'Loading...'}
+            {numPages > 0 ? `Page ${pageNumber} of ${numPages}` : 'Loading…'}
           </span>
         </div>
         
@@ -148,7 +146,7 @@ export function PdfViewer({
             <button
               onClick={goToPrevPage}
               disabled={pageNumber <= 1}
-              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1.5 rounded text-zinc-300 hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Previous page"
             >
               <ChevronLeft size={18} />
@@ -156,7 +154,7 @@ export function PdfViewer({
             <button
               onClick={goToNextPage}
               disabled={pageNumber >= numPages}
-              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1.5 rounded text-zinc-300 hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Next page"
             >
               <ChevronRight size={18} />
@@ -164,22 +162,22 @@ export function PdfViewer({
           </div>
 
           {/* Zoom Controls */}
-          <div className="flex items-center gap-1 border-l border-zinc-300 dark:border-zinc-600 pl-2">
+          <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2">
             <button
               onClick={zoomOut}
               disabled={scale <= 0.5}
-              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1.5 rounded text-zinc-300 hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Zoom out"
             >
               <ZoomOut size={18} />
             </button>
-            <span className="text-sm text-zinc-600 dark:text-zinc-400 w-12 text-center">
+            <span className="text-sm text-zinc-400 w-12 text-center">
               {Math.round(scale * 100)}%
             </span>
             <button
               onClick={zoomIn}
               disabled={scale >= 3}
-              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              className="p-1.5 rounded text-zinc-300 hover:bg-white/[0.06] disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Zoom in"
             >
               <ZoomIn size={18} />
@@ -187,10 +185,10 @@ export function PdfViewer({
           </div>
 
           {/* Fullscreen & Download */}
-          <div className="flex items-center gap-1 border-l border-zinc-300 dark:border-zinc-600 pl-2">
+          <div className="flex items-center gap-1 border-l border-white/[0.08] pl-2">
             <button
               onClick={toggleFullscreen}
-              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700"
+              className="p-1.5 rounded text-zinc-300 hover:bg-white/[0.06]"
               aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
             >
               {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
@@ -198,7 +196,7 @@ export function PdfViewer({
             <a
               href={url}
               download
-              className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700"
+              className="p-1.5 rounded text-zinc-300 hover:bg-white/[0.06]"
               aria-label="Download PDF"
             >
               <Download size={18} />
@@ -206,7 +204,7 @@ export function PdfViewer({
             {onClose && (
               <button
                 onClick={onClose}
-                className="p-1.5 rounded hover:bg-zinc-200 dark:hover:bg-zinc-700 ml-1"
+                className="p-1.5 rounded text-zinc-300 hover:bg-white/[0.06] ml-1"
                 aria-label="Close"
               >
                 <X size={18} />
@@ -218,7 +216,7 @@ export function PdfViewer({
 
       {/* PDF Content */}
       <div 
-        className={`overflow-auto ${isFullscreen ? 'h-[calc(100vh-56px)]' : embedded ? 'h-[600px]' : 'h-[70vh]'} flex justify-center bg-zinc-200 dark:bg-zinc-950`}
+        className={`overflow-auto ${isFullscreen ? 'h-[calc(100vh-56px)]' : embedded ? 'h-[600px]' : 'h-[70vh]'} flex justify-center bg-[#07070a]`}
       >
         {isLoading ? (
           <div className="flex items-center justify-center h-full">
@@ -254,11 +252,11 @@ export function PdfViewer({
 
       {/* Mobile Page Navigation */}
       {numPages > 1 && (
-        <div className="md:hidden flex items-center justify-center gap-4 py-3 bg-zinc-100 dark:bg-zinc-800 border-t border-zinc-200 dark:border-zinc-700 rounded-b-lg">
+        <div className="md:hidden flex items-center justify-center gap-4 py-3 bg-[#0c0d11] border-t border-white/[0.08] rounded-b-xl">
           <button
             onClick={goToPrevPage}
             disabled={pageNumber <= 1}
-            className="px-4 py-2 rounded-lg bg-zinc-200 dark:bg-zinc-700 disabled:opacity-50"
+            className="px-4 py-2 rounded-lg bg-white/[0.06] border border-white/[0.08] text-zinc-100 disabled:opacity-50"
           >
             Previous
           </button>
@@ -268,7 +266,7 @@ export function PdfViewer({
           <button
             onClick={goToNextPage}
             disabled={pageNumber >= numPages}
-            className="px-4 py-2 rounded-lg bg-zinc-200 dark:bg-zinc-700 disabled:opacity-50"
+            className="px-4 py-2 rounded-lg bg-white/[0.06] border border-white/[0.08] text-zinc-100 disabled:opacity-50"
           >
             Next
           </button>

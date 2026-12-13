@@ -1,11 +1,45 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Loader2, Save, X, Cloud, Database, ExternalLink, Cpu, Edit2, Image } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import Image from 'next/image';
+import {
+  Cloud,
+  Cpu,
+  Database,
+  Edit2,
+  ExternalLink,
+  Loader2,
+  Network,
+  Plus,
+  Save,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
+import {
+  adminFetch,
+  getSourceMeta,
+  isSafeImageSrc,
+  slugifyInput,
+  toNullableString,
+} from '../_components/admin-api';
+import {
+  ChipInput,
+  ConfirmDialog,
+  MarkdownField,
+  StudioBadge,
+  StudioBanner,
+  StudioEmptyState,
+  StudioLoading,
+  StudioModal,
+  StudioPageHeader,
+  studioInputClass,
+  studioLabelClass,
+  studioPrimaryBtnClass,
+  studioSecondaryBtnClass,
+} from '../_components/studio-ui';
 
-interface ArchitectureDoc {
+interface ArchitectureDocRecord {
   id: string;
   slug: string;
   title: string;
@@ -14,451 +48,547 @@ interface ArchitectureDoc {
   featured: boolean;
   coverImage: string | null;
   diagramUrl: string | null;
-  techStack: string[];
+  techStack: string[] | null;
   relatedProjectId: string | null;
   content: string | null;
+  sortOrder: number | null;
   source: 'notion' | 'local';
   notionId: string | null;
 }
 
-const types = ['system-design', 'infrastructure', 'api-design', 'data-model', 'methodology'];
+interface ArchFormState {
+  title: string;
+  slug: string;
+  description: string;
+  type: string;
+  featured: boolean;
+  coverImage: string;
+  diagramUrl: string;
+  relatedProjectId: string;
+  techStack: string[];
+  content: string;
+  sortOrder: string;
+}
 
-const isLocalAddition = (item: ArchitectureDoc) => item.source === 'local';
+const ARCH_TYPES = [
+  'system-design',
+  'infrastructure',
+  'api-design',
+  'data-model',
+  'methodology',
+] as const;
 
-export default function ArchitecturePage() {
-  const [docs, setDocs] = useState<ArchitectureDoc[]>([]);
+const EMPTY_FORM: ArchFormState = {
+  title: '',
+  slug: '',
+  description: '',
+  type: 'system-design',
+  featured: false,
+  coverImage: '',
+  diagramUrl: '',
+  relatedProjectId: '',
+  techStack: [],
+  content: '',
+  sortOrder: '0',
+};
+
+export default function ArchitectureAdminPage() {
+  const [docs, setDocs] = useState<ArchitectureDocRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingItem, setEditingItem] = useState<ArchitectureDoc | null>(null);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  
-  const [formData, setFormData] = useState({
-    title: '',
-    slug: '',
-    description: '',
-    type: 'system-design',
-    featured: false,
-    coverImage: '',
-    diagramUrl: '',
-    techStack: '',
-    content: '',
-  });
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<ArchitectureDocRecord | null>(null);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ArchitectureDocRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const [form, setForm] = useState<ArchFormState>(EMPTY_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    fetchDocs();
+    let active = true;
+    adminFetch<ArchitectureDocRecord[]>('/api/cms/architecture').then((res) => {
+      if (!active) return;
+      if (res.ok && Array.isArray(res.data)) {
+        setDocs(res.data);
+      } else if (res.status !== 401) {
+        setBanner({ type: 'error', text: res.error || 'Failed to load architecture docs.' });
+      }
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const fetchDocs = async () => {
-    try {
-      const response = await fetch('/api/cms/architecture');
-      const data = await response.json();
-      if (data.success) {
-        setDocs(data.data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch architecture docs:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const generateSlug = (title: string) => {
-    return title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-  };
-
-  const resetForm = () => {
-    setFormData({
-      title: '',
-      slug: '',
-      description: '',
-      type: 'system-design',
-      featured: false,
-      coverImage: '',
-      diagramUrl: '',
-      techStack: '',
-      content: '',
-    });
+  const openCreateModal = () => {
     setEditingItem(null);
+    setSlugTouched(false);
+    setForm({ ...EMPTY_FORM, sortOrder: String(docs.length) });
+    setFormError(null);
+    setModalOpen(true);
   };
 
-  const handleSubmit = async () => {
-    if (!formData.title.trim() || !formData.slug.trim()) return;
-    
-    setIsSaving(true);
-    setMessage(null);
-
-    try {
-      const payload = {
-        ...formData,
-        techStack: formData.techStack.split(',').map(t => t.trim()).filter(Boolean),
-        ...(editingItem ? { id: editingItem.id } : {}),
-      };
-
-      const response = await fetch('/api/cms/architecture', {
-        method: editingItem ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setMessage({ type: 'success', text: editingItem ? 'Architecture doc updated!' : 'Architecture doc added!' });
-        if (editingItem) {
-          setDocs(prev => prev.map(d => d.id === data.data.id ? data.data : d));
-        } else {
-          setDocs(prev => [...prev, data.data]);
-        }
-        setShowAddModal(false);
-        resetForm();
-      } else {
-        setMessage({ type: 'error', text: data.error || 'Failed to save architecture doc' });
-      }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'An error occurred' });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleEdit = (item: ArchitectureDoc) => {
+  const openEditModal = (item: ArchitectureDocRecord) => {
     setEditingItem(item);
-    setFormData({
+    setSlugTouched(true);
+    setForm({
       title: item.title,
       slug: item.slug,
-      description: item.description || '',
-      type: item.type,
-      featured: item.featured,
-      coverImage: item.coverImage || '',
-      diagramUrl: item.diagramUrl || '',
-      techStack: (item.techStack || []).join(', '),
-      content: item.content || '',
+      description: item.description ?? '',
+      type: item.type || 'system-design',
+      featured: Boolean(item.featured),
+      coverImage: item.coverImage ?? '',
+      diagramUrl: item.diagramUrl ?? '',
+      relatedProjectId: item.relatedProjectId ?? '',
+      techStack: Array.isArray(item.techStack) ? item.techStack : [],
+      content: item.content ?? '',
+      sortOrder: String(item.sortOrder ?? 0),
     });
-    setShowAddModal(true);
+    setFormError(null);
+    setModalOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this architecture doc? This will also delete it from Notion if synced.')) return;
+  const handleTitleChange = (value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      title: value,
+      slug: !editingItem && !slugTouched ? slugifyInput(value, '') : prev.slug,
+    }));
+  };
 
-    try {
-      const response = await fetch(`/api/cms/architecture?id=${id}`, {
-        method: 'DELETE',
-      });
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
 
-      const data = await response.json();
-
-      if (data.success) {
-        setDocs(prev => prev.filter(d => d.id !== id));
-        setMessage({ type: 'success', text: 'Architecture doc deleted!' });
-      } else {
-        setMessage({ type: 'error', text: data.error || 'Failed to delete' });
-      }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'An error occurred' });
+    const normalizedSlug = form.slug.trim();
+    if (!form.title.trim() || !normalizedSlug) {
+      setFormError('Title and slug are required.');
+      return;
     }
+
+    const sortOrderVal = Number.parseInt(form.sortOrder.trim() || '0', 10);
+    const payload = {
+      ...(editingItem ? { id: editingItem.id } : {}),
+      title: form.title.trim(),
+      slug: normalizedSlug,
+      description: toNullableString(form.description),
+      type: form.type,
+      featured: form.featured,
+      coverImage: toNullableString(form.coverImage),
+      diagramUrl: toNullableString(form.diagramUrl),
+      relatedProjectId: toNullableString(form.relatedProjectId),
+      techStack: form.techStack,
+      content: toNullableString(form.content),
+      sortOrder: Number.isNaN(sortOrderVal) ? 0 : sortOrderVal,
+    };
+
+    setIsSaving(true);
+    const res = await adminFetch<ArchitectureDocRecord>('/api/cms/architecture', {
+      method: editingItem ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok && res.data) {
+      const saved = res.data;
+      if (editingItem) {
+        setDocs((prev) => prev.map((d) => (d.id === saved.id ? saved : d)));
+        setBanner({ type: 'success', text: `Updated architecture doc "${saved.title}".` });
+      } else {
+        setDocs((prev) => [...prev, saved]);
+        setBanner({ type: 'success', text: `Created architecture doc "${saved.title}".` });
+      }
+      setModalOpen(false);
+    } else if (res.status !== 401) {
+      setFormError(res.error || 'Failed to save architecture doc.');
+    }
+    setIsSaving(false);
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-8 h-8 animate-spin text-zinc-400" />
-      </div>
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+
+    const res = await adminFetch(
+      `/api/cms/architecture?id=${encodeURIComponent(deleteTarget.id)}`,
+      { method: 'DELETE' }
     );
-  }
+
+    if (res.ok) {
+      setDocs((prev) => prev.filter((d) => d.id !== deleteTarget.id));
+      setBanner({ type: 'success', text: `Deleted architecture doc "${deleteTarget.title}".` });
+      setDeleteTarget(null);
+    } else if (res.status !== 401) {
+      setBanner({ type: 'error', text: res.error || 'Failed to delete architecture doc.' });
+    }
+    setIsDeleting(false);
+  };
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Architecture</h1>
-          <p className="text-zinc-500 mt-1">Manage architecture docs - Notion synced + local additions</p>
-        </div>
-        <button
-          onClick={() => { resetForm(); setShowAddModal(true); }}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Add Architecture Doc
-        </button>
-      </div>
+    <div className="space-y-6">
+      <StudioPageHeader
+        telemetry="SYSTEMS // /api/cms/architecture"
+        title="Architecture Blueprints"
+        description="Document distributed system topologies, APIs, data models, Mermaid diagrams, and Notion-synced RFCs."
+        actions={
+          <button type="button" onClick={openCreateModal} className={studioPrimaryBtnClass}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Add Architecture Doc
+          </button>
+        }
+      />
 
-      {/* Message */}
-      {message && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`p-4 rounded-lg ${
-            message.type === 'success'
-              ? 'bg-green-500/10 border border-green-500/20 text-green-400'
-              : 'bg-red-500/10 border border-red-500/20 text-red-400'
-          }`}
-        >
-          {message.text}
-        </motion.div>
-      )}
+      <StudioBanner message={banner} onDismiss={() => setBanner(null)} />
 
-      {/* Docs Grid */}
-      <div className="grid grid-cols-1 gap-4">
-        <AnimatePresence>
-          {docs.map((doc) => (
-            <motion.div
-              key={doc.id}
-              layout
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3"
-            >
-              <div className="flex items-start gap-4">
-                {doc.coverImage ? (
-                  <img
-                    src={doc.coverImage}
-                    alt={doc.title}
-                    className="w-20 h-20 rounded-lg object-cover bg-zinc-800"
-                  />
-                ) : (
-                  <div className="w-20 h-20 rounded-lg bg-zinc-800 flex items-center justify-center">
-                    <Cpu className="w-8 h-8 text-zinc-600" />
-                  </div>
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-medium text-white">{doc.title}</h3>
-                      <p className="text-sm text-zinc-500 line-clamp-2">{doc.description || 'No description'}</p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {isLocalAddition(doc) ? (
-                        <Database className="w-4 h-4 text-purple-400" aria-label="Local addition" />
-                      ) : (
-                        <Cloud className="w-4 h-4 text-blue-400" aria-label="Synced from Notion" />
-                      )}
-                      <button
-                        onClick={() => handleEdit(doc)}
-                        className="p-1.5 rounded-lg text-zinc-500 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(doc.id)}
-                        className="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    <span className="px-2 py-0.5 text-xs rounded-full bg-zinc-800 text-zinc-400">
-                      {doc.type.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}
-                    </span>
-                    {doc.featured && (
-                      <span className="px-2 py-0.5 text-xs rounded-full bg-amber-500/20 text-amber-400">
-                        Featured
-                      </span>
-                    )}
-                    {(doc.techStack || []).slice(0, 3).map((tech, i) => (
-                      <span key={i} className="px-2 py-0.5 text-xs rounded-full bg-green-500/20 text-green-400">
-                        {tech}
-                      </span>
-                    ))}
-                    {(doc.techStack || []).length > 3 && (
-                      <span className="px-2 py-0.5 text-xs rounded-full bg-zinc-800 text-zinc-400">
-                        +{doc.techStack.length - 3} more
-                      </span>
-                    )}
-                    {doc.diagramUrl && (
-                      <a
-                        href={doc.diagramUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-blue-500/20 text-blue-400 hover:bg-blue-500/30"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        Diagram
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+      {isLoading ? (
+        <StudioLoading label="Loading architecture blueprints…" />
+      ) : docs.length === 0 ? (
+        <StudioEmptyState
+          icon={<Network className="w-5 h-5" aria-hidden="true" />}
+          title="No architecture docs yet"
+          description="Create architecture specifications with Mermaid diagrams and stack metadata."
+          action={
+            <button type="button" onClick={openCreateModal} className={studioPrimaryBtnClass}>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add Architecture Doc
+            </button>
+          }
+        />
+      ) : (
+        <div className="space-y-3">
+          {docs.map((doc) => {
+            const isNotionLinked = doc.source === 'notion' || Boolean(doc.notionId);
+            const sourceMeta = getSourceMeta(isNotionLinked ? 'notion' : doc.source);
 
-      {docs.length === 0 && (
-        <div className="text-center py-12 text-zinc-500">
-          No architecture docs found. Add some docs or sync from Notion.
-        </div>
-      )}
-
-      {/* Add/Edit Modal */}
-      <AnimatePresence>
-        {showAddModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-            onClick={(e) => e.target === e.currentTarget && setShowAddModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-bold text-white">
-                  {editingItem ? 'Edit Architecture Doc' : 'Add New Architecture Doc'}
-                </h2>
-                <button
-                  onClick={() => { setShowAddModal(false); resetForm(); }}
-                  className="p-2 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Title *</label>
-                    <input
-                      type="text"
-                      value={formData.title}
-                      onChange={(e) => {
-                        setFormData({ 
-                          ...formData, 
-                          title: e.target.value,
-                          slug: formData.slug || generateSlug(e.target.value)
-                        });
-                      }}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="Microservices Architecture"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Slug *</label>
-                    <input
-                      type="text"
-                      value={formData.slug}
-                      onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="microservices-architecture"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-400 mb-2">Description</label>
-                  <textarea
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                    rows={2}
-                    placeholder="Brief description of the architecture..."
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-400 mb-2">Type</label>
-                  <select
-                    value={formData.type}
-                    onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                  >
-                    {types.map(t => (
-                      <option key={t} value={t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-400 mb-2">Tech Stack (comma-separated)</label>
-                  <input
-                    type="text"
-                    value={formData.techStack}
-                    onChange={(e) => setFormData({ ...formData, techStack: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                    placeholder="kubernetes, docker, redis, postgresql"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Cover Image URL</label>
-                    <input
-                      type="text"
-                      value={formData.coverImage}
-                      onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="https://..."
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Diagram URL</label>
-                    <input
-                      type="text"
-                      value={formData.diagramUrl}
-                      onChange={(e) => setFormData({ ...formData, diagramUrl: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="https://..."
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-400 mb-2">Content (Markdown)</label>
-                  <textarea
-                    value={formData.content}
-                    onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none font-mono text-sm"
-                    rows={6}
-                    placeholder="# Overview&#10;&#10;Describe the architecture..."
-                  />
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    id="featured"
-                    checked={formData.featured}
-                    onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
-                    className="w-4 h-4 rounded bg-zinc-800 border-zinc-700"
-                  />
-                  <label htmlFor="featured" className="text-sm text-zinc-400">Featured architecture doc</label>
-                </div>
-
-                <div className="flex gap-3 pt-4">
-                  <button
-                    onClick={() => { setShowAddModal(false); resetForm(); }}
-                    className="flex-1 px-4 py-2 rounded-lg border border-zinc-700 text-zinc-400 hover:bg-zinc-800 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleSubmit}
-                    disabled={isSaving || !formData.title.trim() || !formData.slug.trim()}
-                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
-                  >
-                    {isSaving ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+            return (
+              <article
+                key={doc.id}
+                className="rounded-xl border border-white/[0.08] bg-[#0c0d11] p-5 transition-colors hover:border-white/[0.15]"
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex items-start gap-4 min-w-0 flex-1">
+                    {isSafeImageSrc(doc.coverImage) ? (
+                      <Image
+                        src={doc.coverImage}
+                        alt={doc.title}
+                        width={84}
+                        height={64}
+                        unoptimized
+                        className="h-16 w-21 rounded-lg border border-white/[0.08] object-cover bg-[#11131a] shrink-0"
+                      />
                     ) : (
-                      <Save className="w-4 h-4" />
+                      <div className="flex h-16 w-21 items-center justify-center rounded-lg border border-white/[0.08] bg-[#11131a] text-zinc-500 shrink-0">
+                        <Cpu className="w-6 h-6" aria-hidden="true" />
+                      </div>
                     )}
-                    {editingItem ? 'Update' : 'Add'} Doc
-                  </button>
+
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-mono text-zinc-500 telemetry-num">
+                          #{doc.sortOrder ?? 0}
+                        </span>
+                        <h2 className="text-base font-semibold text-zinc-100 truncate">
+                          {doc.title}
+                        </h2>
+                        <span className="text-xs font-mono text-zinc-500">/{doc.slug}</span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StudioBadge tone="info">{doc.type}</StudioBadge>
+                        {doc.featured && (
+                          <StudioBadge tone="warning">
+                            <Star className="w-3 h-3" aria-hidden="true" />
+                            featured
+                          </StudioBadge>
+                        )}
+                        <StudioBadge tone={sourceMeta.tone}>
+                          {isNotionLinked ? (
+                            <Cloud className="w-3 h-3" aria-hidden="true" />
+                          ) : (
+                            <Database className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          {sourceMeta.label}
+                        </StudioBadge>
+                      </div>
+
+                      {doc.description && (
+                        <p className="text-sm text-zinc-400 line-clamp-2 max-w-3xl">
+                          {doc.description}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                        {(doc.techStack || []).map((tech) => (
+                          <span
+                            key={tech}
+                            className="rounded border border-white/[0.08] bg-[#11131a] px-2 py-0.5 text-[11px] font-mono text-zinc-300"
+                          >
+                            {tech}
+                          </span>
+                        ))}
+                        {doc.diagramUrl && (
+                          <a
+                            href={doc.diagramUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-[#5B8DEF]/30 bg-[#5B8DEF]/10 px-2 py-0.5 text-[11px] font-mono text-[#8FB2F5] hover:text-white transition-colors"
+                          >
+                            Diagram
+                            <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(doc)}
+                      aria-label={`Edit ${doc.title}`}
+                      className={cn(studioSecondaryBtnClass, 'px-3 py-1.5 text-xs')}
+                    >
+                      <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(doc)}
+                      aria-label={`Delete ${doc.title}`}
+                      className="rounded-lg border border-white/[0.08] bg-[#11131a] p-2 text-zinc-400 hover:border-[#E26D69]/35 hover:bg-[#E26D69]/10 hover:text-[#EE9B98] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E26D69]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <StudioModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={
+          editingItem ? `Edit Architecture Doc · ${editingItem.title}` : 'New Architecture Doc'
+        }
+        subtitle={editingItem ? `slug: ${editingItem.slug}` : 'POST /api/cms/architecture'}
+        maxWidth="max-w-4xl"
+      >
+        <form onSubmit={handleSave} className="space-y-5">
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-[#E26D69]/30 bg-[#E26D69]/10 px-3.5 py-2.5 text-xs text-[#EE9B98]"
+            >
+              {formError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="arch-title" className={studioLabelClass}>
+                Title *
+              </label>
+              <input
+                id="arch-title"
+                type="text"
+                autoComplete="off"
+                value={form.title}
+                onChange={(e) => handleTitleChange(e.target.value)}
+                placeholder="Adaptive Event Pipeline…"
+                className={studioInputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="arch-slug" className={studioLabelClass}>
+                Slug *
+              </label>
+              <input
+                id="arch-slug"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={form.slug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setForm({ ...form, slug: e.target.value });
+                }}
+                placeholder="adaptive-event-pipeline…"
+                className={cn(studioInputClass, 'font-mono')}
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="arch-description" className={studioLabelClass}>
+              Description
+            </label>
+            <textarea
+              id="arch-description"
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="Concise overview of components, data flow, and SLAs…"
+              className={studioInputClass}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label htmlFor="arch-type" className={studioLabelClass}>
+                Blueprint Type
+              </label>
+              <select
+                id="arch-type"
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
+                className={studioInputClass}
+              >
+                {ARCH_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="arch-related" className={studioLabelClass}>
+                Related Project Slug/ID
+              </label>
+              <input
+                id="arch-related"
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                value={form.relatedProjectId}
+                onChange={(e) => setForm({ ...form, relatedProjectId: e.target.value })}
+                placeholder="optional project slug…"
+                className={cn(studioInputClass, 'font-mono')}
+              />
+            </div>
+            <div>
+              <label htmlFor="arch-sort" className={studioLabelClass}>
+                Sort Order
+              </label>
+              <input
+                id="arch-sort"
+                type="number"
+                value={form.sortOrder}
+                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
+                className={cn(studioInputClass, 'telemetry-num')}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="arch-cover" className={studioLabelClass}>
+                Cover Image URL
+              </label>
+              <input
+                id="arch-cover"
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                value={form.coverImage}
+                onChange={(e) => setForm({ ...form, coverImage: e.target.value })}
+                placeholder="https://…"
+                className={studioInputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="arch-diagram" className={studioLabelClass}>
+                Diagram URL
+              </label>
+              <input
+                id="arch-diagram"
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                value={form.diagramUrl}
+                onChange={(e) => setForm({ ...form, diagramUrl: e.target.value })}
+                placeholder="https://…"
+                className={studioInputClass}
+              />
+            </div>
+          </div>
+
+          <ChipInput
+            id="arch-stack"
+            label="Tech Stack"
+            values={form.techStack}
+            onChange={(next) => setForm({ ...form, techStack: next })}
+            placeholder="PostgreSQL, Drizzle, Redis, Vercel…"
+          />
+
+          <label className="inline-flex items-center gap-2 text-sm text-zinc-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.featured}
+              onChange={(e) => setForm({ ...form, featured: e.target.checked })}
+              className="h-4 w-4 rounded border-white/20 bg-[#11131a] accent-[#D99B4E]"
+            />
+            Featured architecture doc
+          </label>
+
+          <MarkdownField
+            id="arch-content"
+            label="Specification (Markdown & Mermaid)"
+            value={form.content}
+            onChange={(next) => setForm({ ...form, content: next })}
+            placeholder="# System Topology&#10;&#10;```mermaid&#10;flowchart LR&#10;  Client --> EdgeAPI --> Postgres&#10;```"
+            rows={10}
+          />
+
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              disabled={isSaving}
+              className={studioSecondaryBtnClass}
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={isSaving} className={studioPrimaryBtnClass}>
+              {isSaving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                  {editingItem ? 'Update Doc' : 'Create Doc'}
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </StudioModal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Architecture Doc"
+        description={
+          deleteTarget
+            ? `Delete "${deleteTarget.title}"? ${
+                deleteTarget.notionId
+                  ? 'This will also archive the linked page in Notion.'
+                  : 'This deletes the document from Postgres.'
+              }`
+            : ''
+        }
+        isProcessing={isDeleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

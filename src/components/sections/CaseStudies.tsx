@@ -1,497 +1,311 @@
 'use client';
 
-import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { cn } from '@/lib/utils';
-import { PersonaType } from '@/types/persona';
-import { usePersona } from '@/hooks/usePersona';
-import { CaseStudy } from '@/lib/notion/case-studies';
-import { PdfViewer } from '@/components/ui/PdfViewer';
-import { 
-  FileText, 
-  ExternalLink, 
-  ChevronRight, 
-  Building2, 
-  Calendar,
-  X,
-  Briefcase,
-  Palette,
-  Code,
-  Search,
-  Layers
-} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
+import {
+  ArrowRight,
+  Briefcase,
+  Building2,
+  Calendar,
+  Code,
+  FileText,
+  Layers,
+  Palette,
+  Search,
+} from 'lucide-react';
+import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
+import type { CaseStudy } from '@/lib/notion/case-studies';
+import { usePersona } from '@/hooks/usePersona';
+import { playFoley } from '@/lib/audio/foley';
+import { cn } from '@/lib/utils';
+
+const PdfViewer = dynamic(
+  () => import('@/components/ui/PdfViewer').then((mod) => mod.PdfViewer),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[540px] items-center justify-center rounded-xl border border-white/[0.1] bg-[#0c0d11]">
+        <div className="animate-pulse font-mono text-xs text-zinc-400">
+          Loading PDF viewer…
+        </div>
+      </div>
+    ),
+  }
+);
 
 interface CaseStudiesProps {
   caseStudies?: CaseStudy[];
   className?: string;
 }
 
-// Persona-specific case studies presentation
-const PERSONA_CONFIG: Record<PersonaType, {
-  title: string;
-  subtitle: string;
-  showIndustry: boolean;
-  showClient: boolean;
-  cardStyle: 'detailed' | 'minimal' | 'visual';
-  maxItems: number;
-}> = {
+const PERSONA_CS_CONFIG: Record<
+  PersonaType,
+  {
+    title: string;
+    subtitle: string;
+    showIndustry: boolean;
+    showClient: boolean;
+    maxItems: number;
+  }
+> = {
   recruiter: {
     title: 'Case Studies',
-    subtitle: 'Real-world projects and their outcomes',
+    subtitle: 'Product deliveries, cross-functional outcomes, and measurable impact.',
     showIndustry: true,
     showClient: true,
-    cardStyle: 'detailed',
     maxItems: 4,
   },
   engineer: {
     title: 'Technical Case Studies',
-    subtitle: 'Deep dives into system architecture and implementation',
+    subtitle: 'Deep dives into architecture constraints, migrations, and trade-offs.',
     showIndustry: false,
     showClient: false,
-    cardStyle: 'minimal',
     maxItems: 6,
   },
   designer: {
     title: 'Design Case Studies',
-    subtitle: 'UX research, design process, and creative solutions',
+    subtitle: 'Interaction craft, UX research, and design systems in production.',
     showIndustry: false,
     showClient: true,
-    cardStyle: 'visual',
     maxItems: 6,
   },
   cto: {
     title: 'Strategic Case Studies',
-    subtitle: 'Business impact and technical decision-making',
+    subtitle: 'Business context, engineering execution, and long-term platform scale.',
     showIndustry: true,
     showClient: true,
-    cardStyle: 'detailed',
     maxItems: 4,
   },
   gamer: {
-    title: 'Project Breakdowns',
-    subtitle: 'Behind the scenes of game and interactive development',
+    title: 'Interactive Breakdowns',
+    subtitle: 'Behind the scenes of real-time graphics and gameplay mechanics.',
     showIndustry: false,
     showClient: false,
-    cardStyle: 'visual',
     maxItems: 4,
   },
   curious: {
     title: 'Case Studies',
-    subtitle: 'Explore detailed project documentation',
+    subtitle: 'Structured write-ups of problems solved and lessons learned.',
     showIndustry: true,
     showClient: false,
-    cardStyle: 'minimal',
     maxItems: 4,
   },
 };
 
 const TYPE_ICONS: Record<CaseStudy['type'], React.ReactNode> = {
-  'product-design': <Palette size={16} />,
-  'system-design': <Code size={16} />,
-  'ux-research': <Search size={16} />,
-  'branding': <Layers size={16} />,
-  'full-project': <Briefcase size={16} />,
+  'product-design': <Palette className="h-3.5 w-3.5" aria-hidden="true" />,
+  'system-design': <Code className="h-3.5 w-3.5" aria-hidden="true" />,
+  'ux-research': <Search className="h-3.5 w-3.5" aria-hidden="true" />,
+  branding: <Layers className="h-3.5 w-3.5" aria-hidden="true" />,
+  'full-project': <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />,
 };
 
 const TYPE_LABELS: Record<CaseStudy['type'], string> = {
   'product-design': 'Product Design',
   'system-design': 'System Design',
   'ux-research': 'UX Research',
-  'branding': 'Branding',
+  branding: 'Branding',
   'full-project': 'Full Project',
 };
 
-const INDUSTRY_COLORS: Record<CaseStudy['industry'], string> = {
-  tech: 'bg-blue-500/20 text-blue-400',
-  finance: 'bg-green-500/20 text-green-400',
-  healthcare: 'bg-red-500/20 text-red-400',
-  retail: 'bg-orange-500/20 text-orange-400',
-  gaming: 'bg-purple-500/20 text-purple-400',
-  other: 'bg-zinc-500/20 text-zinc-400',
-};
-
-// Demo case studies (used when none provided)
-const DEFAULT_CASE_STUDIES: CaseStudy[] = [
-  {
-    id: '1',
-    slug: 'fintech-dashboard',
-    title: 'FinTech Dashboard Redesign',
-    description: 'Complete UX overhaul of a trading platform, improving user engagement by 40%',
-    client: 'TradeCorp',
-    industry: 'finance',
-    type: 'product-design',
-    featured: true,
-    tags: ['UX', 'Dashboard', 'Trading'],
-    createdAt: '2024-01-01',
-    updatedAt: '2024-06-01',
-  },
-  {
-    id: '2',
-    slug: 'healthcare-api',
-    title: 'Healthcare API Architecture',
-    description: 'Scalable microservices architecture handling 10M+ daily requests',
-    industry: 'healthcare',
-    type: 'system-design',
-    featured: true,
-    tags: ['API', 'Microservices', 'HIPAA'],
-    createdAt: '2024-02-01',
-    updatedAt: '2024-07-01',
-  },
-];
-
-export function CaseStudies({ caseStudies = DEFAULT_CASE_STUDIES, className }: CaseStudiesProps) {
+export function CaseStudies({ caseStudies = [], className }: CaseStudiesProps) {
   const { persona, isAdapting } = usePersona();
-  const config = PERSONA_CONFIG[persona];
-  const [selectedStudy, setSelectedStudy] = useState<CaseStudy | null>(null);
-  const [showPdf, setShowPdf] = useState(false);
+  const [activePdfStudy, setActivePdfStudy] = useState<CaseStudy | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
 
-  // Limit displayed case studies
+  useEffect(() => {
+    if (!activePdfStudy?.pdfUrl) return;
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActivePdfStudy(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      lastFocusedRef.current?.focus();
+    };
+  }, [activePdfStudy]);
+
+  const config = PERSONA_CS_CONFIG[persona];
+  const tokens = PERSONA_CONFIGS[persona].tokens;
   const displayedStudies = caseStudies.slice(0, config.maxItems);
-
-  const handleOpenPdf = (study: CaseStudy) => {
-    if (study.pdfUrl) {
-      setSelectedStudy(study);
-      setShowPdf(true);
-    }
-  };
-
-  const handleClosePdf = () => {
-    setShowPdf(false);
-    setSelectedStudy(null);
-  };
 
   return (
     <section
       id="case-studies"
       data-section="case-studies"
-      className={cn('py-24 px-6', className)}
-    >
-      <div className="max-w-6xl mx-auto">
-        {/* Section header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="mb-12"
-        >
-          <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-            {config.title}
-          </h2>
-          <p className="text-zinc-400 text-lg">
-            {config.subtitle}
-          </p>
-        </motion.div>
-
-        {/* Case Studies Grid */}
-        <div className={cn(
-          'grid gap-6',
-          config.cardStyle === 'visual' 
-            ? 'grid-cols-1 md:grid-cols-2' 
-            : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-        )}>
-          {displayedStudies.map((study, index) => (
-            <CaseStudyCard
-              key={study.id}
-              study={study}
-              config={config}
-              index={index}
-              isAdapting={isAdapting}
-              onOpenPdf={() => handleOpenPdf(study)}
-            />
-          ))}
-        </div>
-
-        {/* View All Link */}
-        {caseStudies.length > config.maxItems && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            whileInView={{ opacity: 1 }}
-            viewport={{ once: true }}
-            className="mt-12 text-center"
-          >
-            <Link
-              href="/case-studies"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors text-white"
-            >
-              View All Case Studies
-              <ChevronRight size={18} />
-            </Link>
-          </motion.div>
-        )}
-      </div>
-
-      {/* PDF Viewer Modal */}
-      <AnimatePresence>
-        {showPdf && selectedStudy?.pdfUrl && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-            onClick={handleClosePdf}
-          >
-            <motion.div
-              initial={{ scale: 0.95, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.95, opacity: 0 }}
-              className="w-full max-w-5xl max-h-[90vh]"
-              onClick={e => e.stopPropagation()}
-            >
-              <PdfViewer
-                url={selectedStudy.pdfUrl}
-                title={selectedStudy.title}
-                onClose={handleClosePdf}
-              />
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </section>
-  );
-}
-
-// Individual Case Study Card
-interface CardProps {
-  study: CaseStudy;
-  config: typeof PERSONA_CONFIG[PersonaType];
-  index: number;
-  isAdapting: boolean;
-  onOpenPdf: () => void;
-}
-
-function CaseStudyCard({ study, config, index, isAdapting, onOpenPdf }: CardProps) {
-  const cardVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: (i: number) => ({
-      opacity: 1,
-      y: 0,
-      transition: {
-        delay: i * 0.1,
-        duration: 0.5,
-      },
-    }),
-  };
-
-  if (config.cardStyle === 'visual') {
-    return (
-      <motion.div
-        custom={index}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={cardVariants}
-        className={cn(
-          'group relative overflow-hidden rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-all',
-          isAdapting && 'opacity-50'
-        )}
-      >
-        {/* Cover Image */}
-        {study.coverImage && (
-          <div className="aspect-video relative overflow-hidden">
-            <Image
-              src={study.coverImage}
-              alt={study.title}
-              fill
-              className="object-cover transition-transform group-hover:scale-105"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-zinc-900 to-transparent" />
-          </div>
-        )}
-        
-        {/* Content */}
-        <div className="p-6">
-          {/* Type Badge */}
-          <div className="flex items-center gap-2 mb-3">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-300 text-xs">
-              {TYPE_ICONS[study.type]}
-              {TYPE_LABELS[study.type]}
-            </span>
-            {config.showIndustry && (
-              <span className={cn(
-                'px-2.5 py-1 rounded-full text-xs capitalize',
-                INDUSTRY_COLORS[study.industry]
-              )}>
-                {study.industry}
-              </span>
-            )}
-          </div>
-
-          <h3 className="text-xl font-semibold text-white mb-2 group-hover:text-blue-400 transition-colors">
-            {study.title}
-          </h3>
-          
-          {config.showClient && study.client && (
-            <div className="flex items-center gap-2 text-zinc-500 text-sm mb-3">
-              <Building2 size={14} />
-              {study.client}
-            </div>
-          )}
-
-          <p className="text-zinc-400 text-sm mb-4 line-clamp-2">
-            {study.description}
-          </p>
-
-          {/* Actions */}
-          <div className="flex items-center gap-3">
-            <Link
-              href={`/case-studies/${study.slug}`}
-              className="inline-flex items-center gap-1.5 text-sm text-blue-400 hover:text-blue-300 transition-colors"
-            >
-              Read More
-              <ChevronRight size={14} />
-            </Link>
-            {study.pdfUrl && (
-              <button
-                onClick={onOpenPdf}
-                className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition-colors"
-              >
-                <FileText size={14} />
-                View PDF
-              </button>
-            )}
-          </div>
-        </div>
-      </motion.div>
-    );
-  }
-
-  if (config.cardStyle === 'minimal') {
-    return (
-      <motion.div
-        custom={index}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={cardVariants}
-        className={cn(
-          'group p-5 rounded-lg bg-zinc-900/50 border border-zinc-800 hover:border-zinc-700 transition-all',
-          isAdapting && 'opacity-50'
-        )}
-      >
-        <div className="flex items-start justify-between mb-3">
-          <span className="inline-flex items-center gap-1.5 text-zinc-500 text-xs">
-            {TYPE_ICONS[study.type]}
-            {TYPE_LABELS[study.type]}
-          </span>
-          {study.date && (
-            <span className="text-zinc-600 text-xs flex items-center gap-1">
-              <Calendar size={12} />
-              {new Date(study.date).getFullYear()}
-            </span>
-          )}
-        </div>
-
-        <h3 className="text-lg font-medium text-white mb-2 group-hover:text-blue-400 transition-colors">
-          {study.title}
-        </h3>
-
-        <p className="text-zinc-500 text-sm mb-4 line-clamp-2">
-          {study.description}
-        </p>
-
-        <div className="flex items-center gap-4">
-          <Link
-            href={`/case-studies/${study.slug}`}
-            className="text-sm text-blue-400 hover:text-blue-300 transition-colors"
-          >
-            Details →
-          </Link>
-          {study.pdfUrl && (
-            <button
-              onClick={onOpenPdf}
-              className="text-sm text-zinc-500 hover:text-white transition-colors"
-            >
-              PDF
-            </button>
-          )}
-        </div>
-      </motion.div>
-    );
-  }
-
-  // Detailed card style (default)
-  return (
-    <motion.div
-      custom={index}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true }}
-      variants={cardVariants}
       className={cn(
-        'group p-6 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-all',
-        isAdapting && 'opacity-50'
+        'relative border-b border-white/[0.08] py-24 px-6',
+        isAdapting && 'opacity-75 transition-opacity duration-200',
+        className
       )}
     >
-      {/* Header */}
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-300 text-xs">
-            {TYPE_ICONS[study.type]}
-            {TYPE_LABELS[study.type]}
-          </span>
-          {config.showIndustry && (
-            <span className={cn(
-              'px-2.5 py-1 rounded-full text-xs capitalize',
-              INDUSTRY_COLORS[study.industry]
-            )}>
-              {study.industry}
-            </span>
-          )}
-        </div>
-        {study.featured && (
-          <span className="text-amber-500 text-xs font-medium">Featured</span>
-        )}
-      </div>
+      <div className="mx-auto max-w-6xl">
+        <div className="mb-12 flex flex-col justify-between gap-4 border-b border-white/[0.06] pb-8 sm:flex-row sm:items-end">
+          <div>
+            <div className="mb-2 font-mono text-xs uppercase tracking-wider text-zinc-500">
+              Research & Outcomes
+            </div>
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-white md:text-4xl">
+              {config.title}
+            </h2>
+            <p className="mt-2 max-w-2xl text-base text-zinc-400">{config.subtitle}</p>
+          </div>
 
-      <h3 className="text-xl font-semibold text-white mb-2 group-hover:text-blue-400 transition-colors">
-        {study.title}
-      </h3>
-
-      {config.showClient && study.client && (
-        <div className="flex items-center gap-2 text-zinc-500 text-sm mb-3">
-          <Building2 size={14} />
-          {study.client}
-        </div>
-      )}
-
-      <p className="text-zinc-400 text-sm mb-4 line-clamp-3">
-        {study.description}
-      </p>
-
-      {/* Tags */}
-      {study.tags.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-4">
-          {study.tags.slice(0, 4).map(tag => (
-            <span key={tag} className="text-xs text-zinc-500 bg-zinc-800 px-2 py-1 rounded">
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Actions */}
-      <div className="flex items-center gap-4 pt-4 border-t border-zinc-800">
-        <Link
-          href={`/case-studies/${study.slug}`}
-          className="inline-flex items-center gap-1.5 text-sm text-blue-400 hover:text-blue-300 transition-colors"
-        >
-          Read Full Study
-          <ExternalLink size={14} />
-        </Link>
-        {study.pdfUrl && (
-          <button
-            onClick={onOpenPdf}
-            className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition-colors"
+          <Link
+            href="/case-studies"
+            onClick={() => playFoley('click')}
+            className="inline-flex items-center gap-2 font-mono text-xs text-zinc-300 transition-colors hover:text-white shrink-0"
           >
-            <FileText size={14} />
-            View PDF
-          </button>
+            <span>All case studies ({caseStudies.length})</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        {displayedStudies.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-10 text-center">
+            <p className="font-mono text-xs uppercase tracking-wider text-zinc-500">
+              No case studies published yet
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {displayedStudies.map((study) => (
+              <article
+                key={study.id}
+                className="group flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-[#0c0d11] transition-colors hover:border-[var(--border-accent)]"
+              >
+                {study.coverImage && (
+                  <Link
+                    href={`/case-studies/${study.slug}`}
+                    className="relative aspect-video overflow-hidden border-b border-white/[0.08]"
+                  >
+                    <Image
+                      src={study.coverImage}
+                      alt={study.title}
+                      fill
+                      unoptimized
+                      className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                  </Link>
+                )}
+
+                <div className="flex flex-1 flex-col p-6">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span style={{ color: tokens.accentPrimary }}>
+                        {TYPE_ICONS[study.type]}
+                      </span>
+                      {TYPE_LABELS[study.type]}
+                    </span>
+                    {config.showIndustry && (
+                      <span className="capitalize text-zinc-500">{study.industry}</span>
+                    )}
+                  </div>
+
+                  <h3 className="font-display text-xl font-semibold text-white transition-colors group-hover:text-[var(--accent-secondary)]">
+                    <Link
+                      href={`/case-studies/${study.slug}`}
+                      onClick={() => playFoley('click')}
+                    >
+                      {study.title}
+                    </Link>
+                  </h3>
+
+                  {config.showClient && study.client && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 font-mono text-xs text-zinc-500">
+                      <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{study.client}</span>
+                    </div>
+                  )}
+
+                  <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-400">
+                    {study.description}
+                  </p>
+
+                  {study.tags.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {study.tags.slice(0, 4).map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded border border-white/[0.08] bg-[#12141b] px-2 py-0.5 font-mono text-[11px] text-zinc-300"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-auto flex items-center justify-between border-t border-white/[0.06] pt-4 mt-5">
+                    <Link
+                      href={`/case-studies/${study.slug}`}
+                      onClick={() => playFoley('click')}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-white"
+                    >
+                      <span>Read case study</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+
+                    <div className="flex items-center gap-3">
+                      {study.date && (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500 tabular-nums">
+                          <Calendar className="h-3 w-3" aria-hidden="true" />
+                          {new Date(study.date).getFullYear()}
+                        </span>
+                      )}
+                      {study.pdfUrl && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playFoley('click');
+                            setActivePdfStudy(study);
+                          }}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] text-zinc-300 transition-colors hover:text-white cursor-pointer"
+                        >
+                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>PDF</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
         )}
       </div>
-    </motion.div>
+
+      {activePdfStudy?.pdfUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${activePdfStudy.title} PDF`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm overscroll-contain"
+          onClick={() => setActivePdfStudy(null)}
+        >
+          <div
+            ref={dialogRef}
+            tabIndex={-1}
+            className="w-full max-w-5xl max-h-[90vh] overflow-y-auto overscroll-contain focus:outline-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <PdfViewer
+              url={activePdfStudy.pdfUrl}
+              title={activePdfStudy.title}
+              onClose={() => setActivePdfStudy(null)}
+            />
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

@@ -1,10 +1,11 @@
+import './admin.css';
 import { AdminLayoutClient } from './layout-client';
 
-export default async function AdminLayout({
+export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  // Auth is handled by middleware - see src/middleware.ts
+  // Auth gating is handled by src/proxy.ts and API 401 checks (avoid redirect loops on /admin/login).
   return <AdminLayoutClient>{children}</AdminLayoutClient>;
 }

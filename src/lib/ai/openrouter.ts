@@ -1,68 +1,55 @@
-import OpenAI from 'openai';
+import { createOpenAICompatible, type OpenAICompatibleProvider } from '@ai-sdk/openai-compatible';
+import type { LanguageModel } from 'ai';
 
-// OpenRouter client - access to many models, good for complex reasoning
-export const openrouter = new OpenAI({
-  apiKey: process.env.OPENROUTER_API_KEY,
-  baseURL: 'https://openrouter.ai/api/v1',
-  defaultHeaders: {
-    'HTTP-Referer': process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000',
-    'X-Title': 'Adaptive Developer Portfolio',
-  },
-});
-
-// Available OpenRouter models (free and paid)
+// Active OpenRouter models via @ai-sdk/openai-compatible
 export const OPENROUTER_MODELS = {
-  // Free models - good for classification and reasoning
-  FREE_REASONING: 'deepseek/deepseek-r1:free',
-  FREE_CHAT: 'meta-llama/llama-3.2-3b-instruct:free',
-  FREE_QUALITY: 'qwen/qwen3-235b-a22b:free',
-  
-  // Paid but cheap - better quality
-  CHEAP_QUALITY: 'anthropic/claude-3-haiku',
+  QUALITY: 'qwen/qwen3-235b-a22b',
+  FREE_REASONING: 'google/gemma-4-31b-it:free',
+  FREE_CHAT: 'google/gemma-4-26b-a4b-it:free',
   BEST_REASONING: 'anthropic/claude-3.5-sonnet',
 } as const;
 
-// Default model for classification/intake (free, good reasoning)
-export const DEFAULT_OPENROUTER_MODEL = OPENROUTER_MODELS.FREE_REASONING;
+export type OpenRouterModelId =
+  | (typeof OPENROUTER_MODELS)[keyof typeof OPENROUTER_MODELS]
+  | (string & {});
 
-// Check if OpenRouter is configured
+export const DEFAULT_OPENROUTER_MODEL: OpenRouterModelId = OPENROUTER_MODELS.FREE_REASONING;
+
+let cachedOpenRouterProvider: OpenAICompatibleProvider | null = null;
+let cachedOpenRouterKey: string | undefined;
+let cachedSiteUrl: string | undefined;
+
 export function isOpenRouterConfigured(): boolean {
-  return !!process.env.OPENROUTER_API_KEY;
+  return Boolean(process.env.OPENROUTER_API_KEY);
 }
 
-// Generate completion with OpenRouter
-export async function generateOpenRouterCompletion(
-  messages: OpenAI.Chat.ChatCompletionMessageParam[],
-  options?: {
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
+export function getOpenRouterProvider(): OpenAICompatibleProvider {
+  const apiKey = process.env.OPENROUTER_API_KEY;
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://samadrian.pro';
+
+  if (
+    !cachedOpenRouterProvider ||
+    cachedOpenRouterKey !== apiKey ||
+    cachedSiteUrl !== siteUrl
+  ) {
+    cachedOpenRouterProvider = createOpenAICompatible({
+      name: 'openrouter',
+      baseURL: 'https://openrouter.ai/api/v1',
+      apiKey,
+      headers: {
+        'HTTP-Referer': siteUrl,
+        'X-Title': 'Adaptive Developer Portfolio',
+      },
+    });
+    cachedOpenRouterKey = apiKey;
+    cachedSiteUrl = siteUrl;
   }
-) {
-  const response = await openrouter.chat.completions.create({
-    model: options?.model ?? DEFAULT_OPENROUTER_MODEL,
-    messages,
-    temperature: options?.temperature ?? 0.7,
-    max_tokens: options?.maxTokens ?? 2048,
-  });
-  
-  return response.choices[0]?.message?.content ?? '';
+
+  return cachedOpenRouterProvider;
 }
 
-// Stream completion with OpenRouter
-export async function streamOpenRouterCompletion(
-  messages: OpenAI.Chat.ChatCompletionMessageParam[],
-  options?: {
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
-  }
-) {
-  return openrouter.chat.completions.create({
-    model: options?.model ?? DEFAULT_OPENROUTER_MODEL,
-    messages,
-    temperature: options?.temperature ?? 0.7,
-    max_tokens: options?.maxTokens ?? 2048,
-    stream: true,
-  });
+export function getOpenRouterModel(
+  modelId: OpenRouterModelId = DEFAULT_OPENROUTER_MODEL
+): LanguageModel {
+  return getOpenRouterProvider()(modelId);
 }

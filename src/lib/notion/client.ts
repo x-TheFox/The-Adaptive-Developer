@@ -97,11 +97,11 @@ export async function queryDatabase<T>(
   let cursor: string | undefined;
 
   do {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    type QueryArgs = Parameters<Client['databases']['query']>[0];
     const response = await client.databases.query({
       database_id: databaseId,
-      filter: filter as any,
-      sorts: sorts as any,
+      filter: filter as QueryArgs['filter'],
+      sorts: sorts as QueryArgs['sorts'],
       start_cursor: cursor,
       page_size: 100,
     });

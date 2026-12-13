@@ -1,189 +1,219 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Cookie, Shield } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { X, Shield, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { ConsentBannerProps } from '@/lib/contracts/components';
 
 const CONSENT_KEY = 'portfolio_tracking_consent';
 const CONSENT_DISMISSED_KEY = 'portfolio_consent_dismissed';
 
-interface ConsentBannerProps {
-  onConsent?: (given: boolean) => void;
+function readConsentSnapshot(): boolean | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const stored = localStorage.getItem(CONSENT_KEY);
+    if (stored === 'true') return true;
+    if (stored === 'false') return false;
+  } catch {
+    // Ignore storage errors
+  }
+  return null;
 }
 
-export function ConsentBanner({ onConsent }: ConsentBannerProps) {
-  const [isVisible, setIsVisible] = useState(false);
-  const [hasInteracted, setHasInteracted] = useState(false);
+function readDismissedSnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(CONSENT_DISMISSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
 
-  const handleConsentChange = useCallback((given: boolean) => {
-    onConsent?.(given);
-    // Dispatch custom event for other components to listen
-    window.dispatchEvent(new CustomEvent('consent-change', { detail: { given } }));
-  }, [onConsent]);
+function subscribeConsentStore(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => callback();
+  window.addEventListener('consent-change', handler);
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener('consent-change', handler);
+    window.removeEventListener('storage', handler);
+  };
+}
+
+function persistConsent(given: boolean): void {
+  try {
+    localStorage.setItem(CONSENT_KEY, String(given));
+  } catch {
+    // Ignore storage errors
+  }
+  document.cookie = `${CONSENT_KEY}=${given}; max-age=31536000; path=/; SameSite=Lax`;
+  window.dispatchEvent(new CustomEvent('consent-change', { detail: { given } }));
+}
+
+export function ConsentBanner({ onConsent, className }: ConsentBannerProps) {
+  const consent = useSyncExternalStore(
+    subscribeConsentStore,
+    readConsentSnapshot,
+    () => null
+  );
+  const dismissed = useSyncExternalStore(
+    subscribeConsentStore,
+    readDismissedSnapshot,
+    () => false
+  );
+  const [readyToShow, setReadyToShow] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
+  const onConsentRef = useRef(onConsent);
 
   useEffect(() => {
-    // Check if user has already made a choice
-    const consent = localStorage.getItem(CONSENT_KEY);
-    const dismissed = localStorage.getItem(CONSENT_DISMISSED_KEY);
-    
+    onConsentRef.current = onConsent;
+  }, [onConsent]);
+
+  // Notify parent when existing stored consent is present on mount
+  useEffect(() => {
     if (consent !== null) {
-      handleConsentChange(consent === 'true');
-      setHasInteracted(true);
-    } else if (dismissed !== 'true') {
-      // Show banner after a short delay
-      const timer = setTimeout(() => setIsVisible(true), 1500);
-      return () => clearTimeout(timer);
+      onConsentRef.current?.(consent);
     }
-  }, [handleConsentChange]);
+  }, [consent]);
 
-  const handleAccept = () => {
-    localStorage.setItem(CONSENT_KEY, 'true');
-    document.cookie = `${CONSENT_KEY}=true; max-age=31536000; path=/; SameSite=Lax`;
-    setIsVisible(false);
-    setHasInteracted(true);
-    handleConsentChange(true);
-  };
+  // Delay non-blocking banner appearance slightly after initial paint
+  useEffect(() => {
+    if (consent !== null || dismissed) return;
+    const timer = window.setTimeout(() => setReadyToShow(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [consent, dismissed]);
 
-  const handleDecline = () => {
-    localStorage.setItem(CONSENT_KEY, 'false');
-    document.cookie = `${CONSENT_KEY}=false; max-age=31536000; path=/; SameSite=Lax`;
-    setIsVisible(false);
-    setHasInteracted(true);
-    handleConsentChange(false);
-  };
+  const handleAccept = useCallback(() => {
+    persistConsent(true);
+    onConsentRef.current?.(true);
+  }, []);
 
-  const handleDismiss = () => {
-    localStorage.setItem(CONSENT_DISMISSED_KEY, 'true');
-    setIsVisible(false);
-  };
+  const handleDecline = useCallback(() => {
+    persistConsent(false);
+    onConsentRef.current?.(false);
+  }, []);
 
-  if (hasInteracted || !isVisible) return null;
+  const handleDismiss = useCallback(() => {
+    try {
+      localStorage.setItem(CONSENT_DISMISSED_KEY, 'true');
+    } catch {
+      // Ignore storage errors
+    }
+    window.dispatchEvent(new CustomEvent('consent-change', { detail: { given: null } }));
+  }, []);
+
+  const isVisible = consent === null && !dismissed && readyToShow;
 
   return (
     <AnimatePresence>
       {isVisible && (
-        <motion.div
-          initial={{ y: 100, opacity: 0 }}
+        <motion.aside
+          role="region"
+          aria-label="Adaptive personalization consent"
+          initial={prefersReducedMotion ? { opacity: 0 } : { y: 24, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 100, opacity: 0 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 300 }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { y: 24, opacity: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0.1 : 0.25, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
-            'fixed bottom-4 left-4 right-4 z-50',
-            'md:left-auto md:right-4 md:max-w-md'
+            'fixed bottom-20 left-4 right-4 z-40',
+            'md:left-auto md:bottom-6 md:right-44 md:max-w-[310px]',
+            className
           )}
         >
-          <div className="bg-zinc-900/95 backdrop-blur-lg border border-zinc-800 rounded-2xl p-5 shadow-2xl">
-            {/* Dismiss button */}
+          <div className="relative bg-[#0c0d11]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl p-3.5 shadow-[0_18px_60px_rgba(0,0,0,0.72)]">
             <button
+              type="button"
               onClick={handleDismiss}
-              className="absolute top-3 right-3 p-1 text-zinc-500 hover:text-zinc-300 transition-colors"
-              aria-label="Dismiss"
+              className="absolute top-3 right-3 p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary,#7FA6C9)] transition-colors"
+              aria-label="Dismiss consent banner"
             >
-              <X size={18} />
+              <X size={15} aria-hidden="true" />
             </button>
 
-            {/* Header */}
-            <div className="flex items-start gap-3 mb-4">
-              <div className="p-2 bg-blue-500/10 rounded-lg">
-                <Cookie className="w-5 h-5 text-blue-400" />
+            <div className="flex items-start gap-3 mb-3 pr-6">
+              <div
+                className="p-2 rounded-lg border shrink-0"
+                style={{
+                  backgroundColor: 'var(--surface-tint, rgba(127, 166, 201, 0.06))',
+                  borderColor: 'var(--border-accent, rgba(127, 166, 201, 0.24))',
+                }}
+              >
+                <SlidersHorizontal
+                  className="w-4 h-4"
+                  style={{ color: 'var(--accent-primary, #7FA6C9)' }}
+                  aria-hidden="true"
+                />
               </div>
               <div>
-                <h3 className="font-semibold text-white text-sm">
-                  Personalized Experience
-                </h3>
-                <p className="text-zinc-400 text-xs mt-0.5">
-                  Help me show you what matters most
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
+                  Telemetry // Opt-in
                 </p>
+                <h3 className="font-medium text-zinc-100 text-sm mt-0.5">
+                  Adaptive Experience
+                </h3>
               </div>
             </div>
 
-            {/* Description */}
-            <p className="text-zinc-400 text-sm mb-4 leading-relaxed">
-              This portfolio uses anonymous behavior tracking to adapt its content 
-              to your interests. I don&apos;t collect personal data — just interaction 
-              patterns to provide a better experience.
+            <p className="text-zinc-400 text-xs leading-relaxed mb-3.5">
+              Allow anonymous section and interaction tracking so the portfolio can adapt layout,
+              WebGL topology, and highlights to your focus.
             </p>
 
-            {/* Privacy note */}
-            <div className="flex items-center gap-2 text-xs text-zinc-500 mb-4">
-              <Shield size={14} />
-              <span>No personal data • Anonymous • You can opt out anytime</span>
+            <div className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-500 mb-3.5">
+              <Shield size={12} aria-hidden="true" />
+              <span>NO PII · LOCAL SESSION · OPT OUT ANYTIME</span>
             </div>
 
-            {/* Buttons */}
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               <button
+                type="button"
                 onClick={handleDecline}
                 className={cn(
-                  'flex-1 px-4 py-2.5 rounded-lg text-sm font-medium',
-                  'bg-zinc-800 text-zinc-300 hover:bg-zinc-700',
-                  'transition-colors'
+                  'flex-1 px-3 py-2 rounded-lg text-xs font-medium',
+                  'bg-white/[0.04] border border-white/[0.08] text-zinc-300',
+                  'hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary,#7FA6C9)] transition-colors'
                 )}
               >
                 No thanks
               </button>
               <button
+                type="button"
                 onClick={handleAccept}
+                style={{ backgroundColor: 'var(--accent-primary, #7FA6C9)' }}
                 className={cn(
-                  'flex-1 px-4 py-2.5 rounded-lg text-sm font-medium',
-                  'bg-blue-600 text-white hover:bg-blue-500',
-                  'transition-colors'
+                  'flex-1 px-3 py-2 rounded-lg text-xs font-medium text-[#07070a]',
+                  'hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-opacity'
                 )}
               >
                 Personalize
               </button>
             </div>
           </div>
-        </motion.div>
+        </motion.aside>
       )}
     </AnimatePresence>
   );
 }
 
-// Hook to check consent status
 export function useTrackingConsent(): boolean | null {
-  const [consent, setConsent] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    const stored = localStorage.getItem(CONSENT_KEY);
-    setConsent(stored === 'true' ? true : stored === 'false' ? false : null);
-
-    // Listen for consent changes
-    const handleConsentChange = (event: Event) => {
-      const customEvent = event as CustomEvent<{ given: boolean }>;
-      setConsent(customEvent.detail.given);
-    };
-
-    window.addEventListener('consent-change', handleConsentChange);
-    return () => window.removeEventListener('consent-change', handleConsentChange);
-  }, []);
-
-  return consent;
+  return useSyncExternalStore(
+    subscribeConsentStore,
+    readConsentSnapshot,
+    () => null
+  );
 }
 
-// Hook to manage consent
 export function useConsentManager() {
-  const [consent, setConsent] = useState<boolean | null>(null);
+  const consent = useTrackingConsent();
 
-  useEffect(() => {
-    const stored = localStorage.getItem(CONSENT_KEY);
-    setConsent(stored === 'true' ? true : stored === 'false' ? false : null);
+  const grantConsent = useCallback(() => {
+    persistConsent(true);
   }, []);
 
-  const grantConsent = () => {
-    localStorage.setItem(CONSENT_KEY, 'true');
-    document.cookie = `${CONSENT_KEY}=true; max-age=31536000; path=/; SameSite=Lax`;
-    setConsent(true);
-    window.dispatchEvent(new CustomEvent('consent-change', { detail: { given: true } }));
-  };
-
-  const revokeConsent = () => {
-    localStorage.setItem(CONSENT_KEY, 'false');
-    document.cookie = `${CONSENT_KEY}=false; max-age=31536000; path=/; SameSite=Lax`;
-    setConsent(false);
-    window.dispatchEvent(new CustomEvent('consent-change', { detail: { given: false } }));
-  };
+  const revokeConsent = useCallback(() => {
+    persistConsent(false);
+  }, []);
 
   return { consent, grantConsent, revokeConsent };
 }

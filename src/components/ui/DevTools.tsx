@@ -2,15 +2,28 @@
 
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { usePersona } from '@/hooks/usePersona';
-import { PersonaType } from '@/types/persona';
-import { cn } from '@/lib/utils';
-import { 
-  Bug, X, User, Briefcase, Code, Palette, 
-  Building2, Gamepad2, HelpCircle, RefreshCw
+import {
+  Bug,
+  X,
+  User,
+  Briefcase,
+  Code,
+  Palette,
+  Building2,
+  Gamepad2,
+  HelpCircle,
+  RefreshCw,
 } from 'lucide-react';
+import { usePersona } from '@/hooks/usePersona';
+import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
+import { useExperienceStore } from '@/stores/experience-store';
+import { cn } from '@/lib/utils';
 
-const PERSONAS: { type: PersonaType; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const PERSONAS: {
+  type: PersonaType;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
   { type: 'recruiter', label: 'Recruiter', icon: Briefcase },
   { type: 'engineer', label: 'Engineer', icon: Code },
   { type: 'designer', label: 'Designer', icon: Palette },
@@ -21,137 +34,147 @@ const PERSONAS: { type: PersonaType; label: string; icon: React.ComponentType<{ 
 
 export function DevTools() {
   const [isOpen, setIsOpen] = useState(false);
-  const { persona, confidence, forcedPersona, forcePersona, refreshPersona, isAdapting } = usePersona();
+  const {
+    persona,
+    confidence,
+    forcedPersona,
+    forcePersona,
+    refreshPersona,
+    isAdapting,
+    manualPersona,
+  } = usePersona();
+  const effectiveQuality = useExperienceStore((s) => s.effectiveQuality);
+  const activeFps = useExperienceStore((s) => s.telemetry.activeFps);
 
-  // Only show in development
   if (process.env.NODE_ENV !== 'development') {
     return null;
   }
 
   return (
     <>
-      {/* Toggle Button */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
         className={cn(
-          'fixed bottom-6 left-6 z-50',
-          'w-10 h-10 rounded-full',
-          'bg-purple-600 text-white shadow-lg',
-          'hover:bg-purple-500 transition-colors',
-          'flex items-center justify-center',
-          forcedPersona && 'ring-2 ring-yellow-400 ring-offset-2 ring-offset-zinc-900'
+          'fixed bottom-28 left-4 z-50 flex h-9 w-9 items-center justify-center rounded-full',
+          'border border-white/[0.12] bg-[#0c0d11]/95 text-zinc-200 shadow-xl transition-colors hover:border-white/[0.25] hover:text-white cursor-pointer',
+          forcedPersona && 'ring-2 ring-amber-400/80'
         )}
-        title="Dev Tools"
+        aria-label="Toggle developer persona inspector"
+        title="Dev Persona Inspector"
       >
-        <Bug size={18} />
+        <Bug className="h-4 w-4" style={{ color: 'var(--accent-primary)' }} aria-hidden="true" />
       </button>
 
-      {/* Panel */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, x: -20, scale: 0.95 }}
+            initial={{ opacity: 0, x: -16, scale: 0.96 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: -20, scale: 0.95 }}
-            className={cn(
-              'fixed bottom-20 left-6 z-50',
-              'w-72 p-4 rounded-xl',
-              'bg-zinc-900 border border-zinc-700',
-              'shadow-2xl'
-            )}
+            exit={{ opacity: 0, x: -16, scale: 0.96 }}
+            transition={{ duration: 0.18 }}
+            className="fixed bottom-40 left-4 z-50 w-72 rounded-xl border border-white/[0.1] bg-[#0c0d11]/95 p-4 shadow-2xl backdrop-blur-xl"
           >
-            {/* Header */}
-            <div className="flex items-center justify-between mb-4">
+            <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Bug size={16} className="text-purple-400" />
-                <span className="font-medium text-white text-sm">Dev Tools</span>
+                <Bug
+                  className="h-4 w-4"
+                  style={{ color: 'var(--accent-primary)' }}
+                  aria-hidden="true"
+                />
+                <span className="font-mono text-xs font-medium text-white">
+                  Dev Inspector
+                </span>
               </div>
               <button
+                type="button"
                 onClick={() => setIsOpen(false)}
-                className="p-1 text-zinc-400 hover:text-white"
+                aria-label="Close dev inspector"
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
               >
-                <X size={14} />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
 
-            {/* Current State */}
-            <div className="mb-4 p-3 rounded-lg bg-zinc-800/50 border border-zinc-700">
-              <div className="flex items-center gap-2 mb-2">
-                <User size={14} className="text-zinc-400" />
-                <span className="text-xs text-zinc-400">Current Persona</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-white font-medium capitalize">{persona}</span>
-                <span className="text-xs text-zinc-500">
-                  {Math.round(confidence * 100)}% confidence
+            <div className="mb-3 rounded-lg border border-white/[0.08] bg-[#12141b] p-3">
+              <div className="mb-1.5 flex items-center justify-between text-[11px] font-mono text-zinc-400">
+                <span className="flex items-center gap-1.5">
+                  <User className="h-3 w-3" aria-hidden="true" />
+                  Active Persona
+                </span>
+                <span className="tabular-nums">
+                  {effectiveQuality} · {activeFps} fps
                 </span>
               </div>
-              {forcedPersona && (
-                <div className="mt-2 text-xs text-yellow-400 flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />
-                  Forced (dev override)
-                </div>
-              )}
-            </div>
-
-            {/* Persona Selector */}
-            <div className="mb-4">
-              <div className="text-xs text-zinc-400 mb-2">Force Persona</div>
-              <div className="grid grid-cols-3 gap-2">
-                {PERSONAS.map(({ type, label, icon: Icon }) => (
-                  <button
-                    key={type}
-                    onClick={() => forcePersona(forcedPersona === type ? null : type)}
-                    className={cn(
-                      'p-2 rounded-lg text-xs flex flex-col items-center gap-1 transition-all',
-                      forcedPersona === type
-                        ? 'bg-purple-600 text-white'
-                        : persona === type && !forcedPersona
-                        ? 'bg-zinc-700 text-white ring-1 ring-zinc-600'
-                        : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 hover:text-white'
-                    )}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{label}</span>
-                  </button>
-                ))}
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-white capitalize">
+                  {persona}
+                </span>
+                <span className="font-mono text-xs text-zinc-400 tabular-nums">
+                  {Math.round(confidence * 100)}% ·{' '}
+                  {forcedPersona
+                    ? 'dev-forced'
+                    : manualPersona !== 'auto'
+                      ? 'url-locked'
+                      : 'auto'}
+                </span>
               </div>
             </div>
 
-            {/* Actions */}
+            <div className="mb-3">
+              <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                Force Override (Dev)
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {PERSONAS.map(({ type, label, icon: Icon }) => {
+                  const active = forcedPersona === type;
+                  const cfg = PERSONA_CONFIGS[type];
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      onClick={() => forcePersona(active ? null : type)}
+                      className={cn(
+                        'flex flex-col items-center gap-1 rounded-lg border p-2 text-[11px] transition-colors cursor-pointer',
+                        active
+                          ? 'border-white/25 bg-white/[0.1] text-white'
+                          : 'border-white/[0.06] bg-white/[0.02] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200'
+                      )}
+                    >
+                      <Icon className="h-3.5 w-3.5" />
+                      <span
+                        style={active ? { color: cfg.tokens.accentPrimary } : undefined}
+                      >
+                        {label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex gap-2">
               <button
+                type="button"
                 onClick={() => forcePersona(null)}
                 disabled={!forcedPersona}
-                className={cn(
-                  'flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors',
-                  'bg-zinc-800 text-zinc-300 hover:bg-zinc-700',
-                  'disabled:opacity-50 disabled:cursor-not-allowed'
-                )}
+                className="flex-1 rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:bg-white/[0.08] disabled:opacity-40 cursor-pointer"
               >
                 Reset
               </button>
               <button
-                onClick={() => refreshPersona()}
+                type="button"
+                onClick={() => void refreshPersona()}
                 disabled={isAdapting}
-                className={cn(
-                  'flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors',
-                  'bg-blue-600 text-white hover:bg-blue-500',
-                  'disabled:opacity-50 flex items-center justify-center gap-1'
-                )}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-xs font-medium text-[#07070a] transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                style={{ backgroundColor: 'var(--accent-primary)' }}
               >
-                <RefreshCw size={12} className={isAdapting ? 'animate-spin' : ''} />
-                Re-classify
+                <RefreshCw
+                  className={cn('h-3 w-3', isAdapting && 'animate-spin')}
+                  aria-hidden="true"
+                />
+                Classify
               </button>
-            </div>
-
-            {/* Quick Info */}
-            <div className="mt-4 pt-3 border-t border-zinc-700">
-              <div className="text-xs text-zinc-500">
-                <p>• Click persona to force it</p>
-                <p>• Click again to unforce</p>
-                <p>• Persists in session only</p>
-              </div>
             </div>
           </motion.div>
         )}

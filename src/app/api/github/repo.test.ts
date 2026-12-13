@@ -19,23 +19,21 @@ const readmeResp = {
 
 describe('GET /api/github/repo', () => {
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if ((url as string).includes('/readme')) {
-        return {
-          ok: true,
-          json: async () => readmeResp,
-        } as any;
-      }
-      return {
-        ok: true,
-        json: async () => repoResp,
-      } as any;
-    }));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes('/readme')) {
+          return Response.json(readmeResp, { status: 200 });
+        }
+        return Response.json(repoResp, { status: 200 });
+      })
+    );
   });
 
   it('returns repo meta for url param', async () => {
     const req = new Request('https://example.com/api/github/repo?url=https://github.com/x-TheFox/portfolio');
-    const res = await route.GET(req as any);
+    const res = await route.GET(req);
     const data = await res.json();
 
     expect(data.name).toBe('x-TheFox/portfolio');

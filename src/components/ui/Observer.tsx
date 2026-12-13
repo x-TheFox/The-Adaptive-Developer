@@ -1,89 +1,78 @@
 'use client';
 
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, Sparkles, CheckCircle } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { Eye, Lock, Sparkles, CheckCircle2 } from 'lucide-react';
+import { PERSONA_CONFIGS } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
+import { cn } from '@/lib/utils';
 
-type ObserverState = 'idle' | 'analyzing' | 'personalizing' | 'complete';
+type ObserverState = 'idle' | 'analyzing' | 'locked' | 'adapted';
 
 interface ObserverProps {
   className?: string;
 }
 
 export function Observer({ className }: ObserverProps) {
-  const { isAdapting, persona, classification } = usePersona();
-  
-  const state: ObserverState = isAdapting 
-    ? 'analyzing' 
-    : classification?.confidence && classification.confidence > 0.6 
-      ? 'complete' 
-      : 'idle';
+  const { isAdapting, persona, classification, isLocked } = usePersona();
+  const config = PERSONA_CONFIGS[persona];
 
-  const stateConfig = {
-    idle: {
-      icon: Eye,
-      text: 'Observing...',
-      color: 'text-zinc-500',
-      bg: 'bg-zinc-900/50',
-    },
-    analyzing: {
-      icon: Sparkles,
-      text: 'Analyzing your path...',
-      color: 'text-blue-400',
-      bg: 'bg-blue-950/50',
-    },
-    personalizing: {
-      icon: Sparkles,
-      text: 'Personalizing layout...',
-      color: 'text-purple-400',
-      bg: 'bg-purple-950/50',
-    },
-    complete: {
-      icon: CheckCircle,
-      text: `Optimized for ${persona}`,
-      color: 'text-green-400',
-      bg: 'bg-green-950/50',
-    },
-  };
+  const state: ObserverState = isAdapting
+    ? 'analyzing'
+    : isLocked
+      ? 'locked'
+      : classification?.confidence && classification.confidence > 0.6
+        ? 'adapted'
+        : 'idle';
 
-  const config = stateConfig[state];
-  const Icon = config.icon;
+  const label =
+    state === 'analyzing'
+      ? 'Classifying signal…'
+      : state === 'locked'
+        ? `${config.name} · Locked`
+        : state === 'adapted'
+          ? `${config.name} · ${Math.round((classification?.confidence ?? 0) * 100)}%`
+          : 'Adaptive · Observing';
 
   return (
     <AnimatePresence mode="wait">
       <motion.div
-        key={state}
-        initial={{ opacity: 0, y: 10 }}
+        key={`${state}-${persona}`}
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        transition={{ duration: 0.3 }}
+        exit={{ opacity: 0, y: -6 }}
+        transition={{ duration: 0.2 }}
         className={cn(
-          'fixed bottom-4 left-4 z-40',
-          'flex items-center gap-2 px-3 py-2 rounded-full',
-          'border border-zinc-800/50 backdrop-blur-sm',
-          'text-xs font-medium',
-          config.bg,
-          config.color,
+          'fixed bottom-16 left-4 z-30 hidden sm:flex items-center gap-2 rounded-full px-3 py-1.5',
+          'border border-white/[0.08] bg-[#0c0d11]/85 backdrop-blur-md',
+          'font-mono text-[11px] text-zinc-400 select-none',
           className
         )}
       >
-        <motion.div
-          animate={state === 'analyzing' ? { rotate: 360 } : {}}
-          transition={{ duration: 2, repeat: state === 'analyzing' ? Infinity : 0, ease: 'linear' }}
-        >
-          <Icon size={14} />
-        </motion.div>
-        <span>{config.text}</span>
-        
-        {/* Pulsing dot for active states */}
         {state === 'analyzing' && (
-          <motion.div
-            animate={{ scale: [1, 1.2, 1], opacity: [1, 0.5, 1] }}
-            transition={{ duration: 1.5, repeat: Infinity }}
-            className="w-1.5 h-1.5 rounded-full bg-blue-400"
+          <Sparkles
+            className="h-3 w-3 animate-spin"
+            style={{ color: 'var(--accent-primary)' }}
+            aria-hidden="true"
           />
         )}
+        {state === 'locked' && (
+          <Lock
+            className="h-3 w-3"
+            style={{ color: 'var(--accent-primary)' }}
+            aria-hidden="true"
+          />
+        )}
+        {state === 'adapted' && (
+          <CheckCircle2
+            className="h-3 w-3"
+            style={{ color: 'var(--accent-primary)' }}
+            aria-hidden="true"
+          />
+        )}
+        {state === 'idle' && (
+          <Eye className="h-3 w-3 text-zinc-500" aria-hidden="true" />
+        )}
+        <span className="tabular-nums">{label}</span>
       </motion.div>
     </AnimatePresence>
   );

@@ -1,0 +1,92 @@
+.admin-studio {
+  color-scheme: dark;
+  --font-geist-sans: var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
+  --font-geist-mono: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-inter), Inter, system-ui, -apple-system, sans-serif;
+  background-color: #07070a;
+  color: #f4f4f6;
+}
+
+.admin-studio .font-mono,
+.admin-studio code,
+.admin-studio pre {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.admin-studio .telemetry-num {
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp obsidian scrollbars scoped to Admin Studio */
+.admin-studio ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.admin-studio ::-webkit-scrollbar-track {
+  background: #07070a;
+}
+
+.admin-studio ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+}
+
+.admin-studio ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+/* Native select consistency in dark mode */
+.admin-studio select {
+  background-color: #11131a;
+  color: #f4f4f6;
+}
+
+.admin-studio select option {
+  background-color: #0c0d11;
+  color: #f4f4f6;
+}
+
+/* Range slider obsidian hairline styling */
+.admin-studio input[type="range"] {
+  accent-color: #5b8def;
+}
+
+/* UploadThing overrides inside Admin Studio */
+.admin-studio [data-ut-element="container"] {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  background-color: #11131a !important;
+  border-radius: 0.5rem !important;
+}
+
+.admin-studio [data-ut-element="button"] {
+  background-color: #1c2230 !important;
+  color: #e4e7ef !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  border-radius: 0.5rem !important;
+}
+
+.admin-studio [data-ut-element="button"]:hover {
+  background-color: #252d40 !important;
+}
+
+/* Subtle architectural grid backdrop for auth/hero headers */
+.admin-grid-backdrop {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-studio *,
+  .admin-studio *::before,
+  .admin-studio *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,31 +1,31 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Monitor, X } from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { detectDeviceType } from '@/lib/utils';
+import { cn, detectDeviceType } from '@/lib/utils';
 
 const MOBILE_PROMPT_KEY = 'portfolio_mobile_prompt_dismissed';
 
+const emptySubscribe = () => () => {};
+
 export function MobilePrompt() {
   const [isVisible, setIsVisible] = useState(false);
-  const [deviceType, setDeviceType] = useState<'desktop' | 'mobile' | 'tablet'>('desktop');
+  const deviceType = useSyncExternalStore<'desktop' | 'mobile' | 'tablet'>(
+    emptySubscribe,
+    () => detectDeviceType(),
+    () => 'desktop'
+  );
 
   useEffect(() => {
-    const device = detectDeviceType();
-    setDeviceType(device);
+    if (deviceType === 'desktop') return;
 
-    // Only show on mobile/tablet, and only once per session
-    if (device !== 'desktop') {
-      const dismissed = sessionStorage.getItem(MOBILE_PROMPT_KEY);
-      if (!dismissed) {
-        // Show after a delay
-        const timer = setTimeout(() => setIsVisible(true), 3000);
-        return () => clearTimeout(timer);
-      }
+    const dismissed = sessionStorage.getItem(MOBILE_PROMPT_KEY);
+    if (!dismissed) {
+      const timer = setTimeout(() => setIsVisible(true), 3000);
+      return () => clearTimeout(timer);
     }
-  }, []);
+  }, [deviceType]);
 
   const handleDismiss = () => {
     sessionStorage.setItem(MOBILE_PROMPT_KEY, 'true');
@@ -38,49 +38,47 @@ export function MobilePrompt() {
     <AnimatePresence>
       {isVisible && (
         <motion.div
-          initial={{ opacity: 0, y: -20 }}
+          initial={{ opacity: 0, y: -12 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          transition={{ duration: 0.3 }}
+          exit={{ opacity: 0, y: -12 }}
+          transition={{ duration: 0.25 }}
           className={cn(
-            'fixed top-4 left-4 right-4 z-50',
-            'bg-gradient-to-r from-blue-900/90 to-purple-900/90',
-            'backdrop-blur-lg border border-white/10 rounded-xl p-4',
-            'shadow-2xl'
+            'fixed top-16 left-4 right-4 z-40 rounded-xl p-4',
+            'border border-white/[0.1] bg-[#0c0d11]/95 backdrop-blur-lg shadow-2xl'
           )}
         >
           <button
+            type="button"
             onClick={handleDismiss}
-            className="absolute top-2 right-2 p-1 text-white/60 hover:text-white transition-colors"
-            aria-label="Dismiss"
+            className="absolute top-2.5 right-2.5 p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+            aria-label="Dismiss desktop prompt"
           >
-            <X size={16} />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
 
-          <div className="flex items-start gap-3">
-            <div className="p-2 bg-white/10 rounded-lg">
-              <Monitor className="w-5 h-5 text-white" />
+          <div className="flex items-start gap-3 pr-5">
+            <div
+              className="rounded-lg border border-white/[0.08] bg-[#12141b] p-2 shrink-0"
+              style={{ color: 'var(--accent-primary)' }}
+            >
+              <Monitor className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
-              <h3 className="font-semibold text-white text-sm">
-                Full Experience on Desktop
+              <h3 className="font-display text-sm font-semibold text-white">
+                Full WebGL Canvas on Desktop
               </h3>
-              <p className="text-white/70 text-xs mt-1 leading-relaxed">
-                This portfolio adapts to your behavior with personalized layouts. 
-                Visit on desktop for the complete adaptive experience.
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+                Interactive 3D particle shaders and desktop scroll timelines adapt best on a larger screen.
               </p>
             </div>
           </div>
 
           <button
+            type="button"
             onClick={handleDismiss}
-            className={cn(
-              'mt-3 w-full py-2 rounded-lg text-sm font-medium',
-              'bg-white/10 text-white hover:bg-white/20',
-              'transition-colors'
-            )}
+            className="mt-3 w-full rounded-lg border border-white/[0.08] bg-white/[0.05] py-2 font-mono text-xs text-zinc-200 transition-colors hover:bg-white/[0.1] cursor-pointer"
           >
-            Got it, continue on {deviceType}
+            Continue on {deviceType}
           </button>
         </motion.div>
       )}

@@ -95,9 +95,19 @@ export async function POST() {
   }
 }
 
-// GET endpoint to retrieve sync log
+// GET endpoint to retrieve sync log (admin-authenticated)
 export async function GET() {
   try {
+    const cookieStore = await cookies();
+    const session = await validateSession(cookieStore);
+
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized' },
+        { status: 401 }
+      );
+    }
+
     if (!isDatabaseReady()) {
       return NextResponse.json({ 
         success: true, 
