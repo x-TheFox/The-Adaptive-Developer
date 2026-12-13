@@ -105,92 +105,93 @@ export function ConsentBanner({ onConsent, className }: ConsentBannerProps) {
 
   const isVisible = consent === null && !dismissed && readyToShow;
 
-  if (!isVisible) return null;
-
   return (
     <AnimatePresence>
-      <motion.aside
-        role="region"
-        aria-label="Adaptive personalization consent"
-        initial={prefersReducedMotion ? { opacity: 0 } : { y: 24, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={prefersReducedMotion ? { opacity: 0 } : { y: 24, opacity: 0 }}
-        transition={{ duration: prefersReducedMotion ? 0.1 : 0.25, ease: [0.16, 1, 0.3, 1] }}
-        className={cn(
-          'fixed bottom-5 left-4 right-4 z-40',
-          'md:left-5 md:right-auto md:max-w-sm',
-          className
-        )}
-      >
-        <div className="relative bg-[#0c0d11]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl p-4 shadow-[0_18px_60px_rgba(0,0,0,0.72)]">
-          <button
-            type="button"
-            onClick={handleDismiss}
-            className="absolute top-3 right-3 p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.05] transition-colors"
-            aria-label="Dismiss consent banner"
-          >
-            <X size={15} />
-          </button>
-
-          <div className="flex items-start gap-3 mb-3 pr-6">
-            <div
-              className="p-2 rounded-lg border shrink-0"
-              style={{
-                backgroundColor: 'var(--surface-tint, rgba(127, 166, 201, 0.06))',
-                borderColor: 'var(--border-accent, rgba(127, 166, 201, 0.24))',
-              }}
-            >
-              <SlidersHorizontal
-                className="w-4 h-4"
-                style={{ color: 'var(--accent-primary, #7FA6C9)' }}
-              />
-            </div>
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
-                Telemetry // Opt-in
-              </p>
-              <h3 className="font-medium text-zinc-100 text-sm mt-0.5">
-                Adaptive Experience
-              </h3>
-            </div>
-          </div>
-
-          <p className="text-zinc-400 text-xs leading-relaxed mb-3.5">
-            Allow anonymous section and interaction tracking so the portfolio can adapt layout,
-            WebGL topology, and highlights to your focus.
-          </p>
-
-          <div className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-500 mb-3.5">
-            <Shield size={12} />
-            <span>NO PII · LOCAL SESSION · OPT OUT ANYTIME</span>
-          </div>
-
-          <div className="flex gap-2.5">
+      {isVisible && (
+        <motion.aside
+          role="region"
+          aria-label="Adaptive personalization consent"
+          initial={prefersReducedMotion ? { opacity: 0 } : { y: 24, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={prefersReducedMotion ? { opacity: 0 } : { y: 24, opacity: 0 }}
+          transition={{ duration: prefersReducedMotion ? 0.1 : 0.25, ease: [0.16, 1, 0.3, 1] }}
+          className={cn(
+            'fixed bottom-20 left-4 right-4 z-40',
+            'md:left-auto md:right-6 md:max-w-sm',
+            className
+          )}
+        >
+          <div className="relative bg-[#0c0d11]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl p-4 shadow-[0_18px_60px_rgba(0,0,0,0.72)]">
             <button
               type="button"
-              onClick={handleDecline}
-              className={cn(
-                'flex-1 px-3 py-2 rounded-lg text-xs font-medium',
-                'bg-white/[0.04] border border-white/[0.08] text-zinc-300',
-                'hover:bg-white/[0.08] transition-colors'
-              )}
+              onClick={handleDismiss}
+              className="absolute top-3 right-3 p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary,#7FA6C9)] transition-colors"
+              aria-label="Dismiss consent banner"
             >
-              No thanks
+              <X size={15} aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              onClick={handleAccept}
-              style={{ backgroundColor: 'var(--accent-primary, #7FA6C9)' }}
-              className={cn(
-                'flex-1 px-3 py-2 rounded-lg text-xs font-medium text-[#07070a]',
-                'hover:opacity-90 transition-opacity'
-              )}
-            >
-              Personalize
-            </button>
+
+            <div className="flex items-start gap-3 mb-3 pr-6">
+              <div
+                className="p-2 rounded-lg border shrink-0"
+                style={{
+                  backgroundColor: 'var(--surface-tint, rgba(127, 166, 201, 0.06))',
+                  borderColor: 'var(--border-accent, rgba(127, 166, 201, 0.24))',
+                }}
+              >
+                <SlidersHorizontal
+                  className="w-4 h-4"
+                  style={{ color: 'var(--accent-primary, #7FA6C9)' }}
+                  aria-hidden="true"
+                />
+              </div>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
+                  Telemetry // Opt-in
+                </p>
+                <h3 className="font-medium text-zinc-100 text-sm mt-0.5">
+                  Adaptive Experience
+                </h3>
+              </div>
+            </div>
+
+            <p className="text-zinc-400 text-xs leading-relaxed mb-3.5">
+              Allow anonymous section and interaction tracking so the portfolio can adapt layout,
+              WebGL topology, and highlights to your focus.
+            </p>
+
+            <div className="flex items-center gap-1.5 font-mono text-[10px] text-zinc-500 mb-3.5">
+              <Shield size={12} aria-hidden="true" />
+              <span>NO PII · LOCAL SESSION · OPT OUT ANYTIME</span>
+            </div>
+
+            <div className="flex gap-2.5">
+              <button
+                type="button"
+                onClick={handleDecline}
+                className={cn(
+                  'flex-1 px-3 py-2 rounded-lg text-xs font-medium',
+                  'bg-white/[0.04] border border-white/[0.08] text-zinc-300',
+                  'hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary,#7FA6C9)] transition-colors'
+                )}
+              >
+                No thanks
+              </button>
+              <button
+                type="button"
+                onClick={handleAccept}
+                style={{ backgroundColor: 'var(--accent-primary, #7FA6C9)' }}
+                className={cn(
+                  'flex-1 px-3 py-2 rounded-lg text-xs font-medium text-[#07070a]',
+                  'hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-opacity'
+                )}
+              >
+                Personalize
+              </button>
+            </div>
           </div>
-        </div>
-      </motion.aside>
+        </motion.aside>
+      )}
     </AnimatePresence>
   );
 }

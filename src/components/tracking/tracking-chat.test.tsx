@@ -125,12 +125,19 @@ describe('ChatWidget, ConsentBanner & BehaviorTracker', () => {
 
     expect(screen.getByText('Portfolio Assistant')).toBeTruthy();
     expect(screen.getByText('cto')).toBeTruthy();
+    expect(screen.getByLabelText('Message assistant')).toBeTruthy();
     expect(screen.getByText(/Inspecting "portfolio"/)).toBeTruthy();
     expect(screen.getByText(/Context loaded \("adaptive-dev"\)/)).toBeTruthy();
     expect(screen.getByText('Here is the architectural summary.')).toBeTruthy();
 
     fireEvent.click(screen.getByLabelText('Close chat'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    // CommandPalette 'open-chat' CustomEvent re-opens ChatWidget cleanly
+    act(() => {
+      window.dispatchEvent(new CustomEvent('open-chat'));
+    });
+    expect(onOpenChange).toHaveBeenCalledWith(true);
   });
 
   it('renders non-blocking ConsentBanner and invokes onConsent callback', () => {
