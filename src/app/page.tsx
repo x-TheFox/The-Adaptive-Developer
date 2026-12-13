@@ -1,21 +1,43 @@
-import { getProjects } from "@/lib/notion/projects";
-import { getCaseStudies } from "@/lib/notion/case-studies";
-import { getArchitectureDocs } from "@/lib/notion/architecture";
-import { getAbout, getProfile, getSkills, getCertificates } from "@/lib/cms";
-import HomeClient from "./HomeClient";
+import { getProjects } from '@/lib/notion/projects';
+import { getCaseStudies } from '@/lib/notion/case-studies';
+import { getArchitectureDocs } from '@/lib/notion/architecture';
+import {
+  getAbout,
+  getAllHeroContent,
+  getCertificates,
+  getExperiences,
+  getProfile,
+  getSkills,
+} from '@/lib/cms';
+import { PERSONA_TYPES, type PersonaType } from '@/types/persona';
+import type {
+  AboutData,
+  CertificateData,
+  ExperienceData,
+  HeroContentData,
+  HighlightData,
+  ProfileData,
+  SkillData,
+} from '@/components/sections/types';
+import HomeClient from './HomeClient';
 
 // ISR with 5-minute revalidation
 export const revalidate = 300;
 
-interface Highlight {
-  label: string;
-  value: string;
-  icon?: string;
-}
-
 export default async function Home() {
-  // Fetch all data server-side in parallel
-  const [projects, caseStudies, architectureDocs, aboutData, profileData, skillsData, certificatesData] = await Promise.all([
+  const [
+    rawHeroContent,
+    rawExperiences,
+    projects,
+    caseStudies,
+    architectureDocs,
+    aboutData,
+    profileData,
+    skillsData,
+    certificatesData,
+  ] = await Promise.all([
+    getAllHeroContent(),
+    getExperiences(),
     getProjects(),
     getCaseStudies(),
     getArchitectureDocs(),
@@ -25,15 +47,50 @@ export default async function Home() {
     getCertificates(),
   ]);
 
-  // Ensure highlights is properly typed
-  const about = {
+  const heroContent = PERSONA_TYPES.reduce<Record<PersonaType, HeroContentData>>(
+    (acc, persona) => {
+      const record = rawHeroContent[persona];
+      acc[persona] = {
+        persona,
+        headline: record.headline,
+        subheadline: record.subheadline,
+        ctaText: record.ctaText,
+        ctaHref: record.ctaHref,
+        secondaryCtaText: record.secondaryCtaText,
+        secondaryCtaHref: record.secondaryCtaHref,
+        accentColor: record.accentColor,
+        showStats: record.showStats ?? false,
+      };
+      return acc;
+    },
+    {} as Record<PersonaType, HeroContentData>
+  );
+
+  const experiences: ExperienceData[] = rawExperiences.map((exp) => ({
+    id: exp.id,
+    slug: exp.slug,
+    company: exp.company,
+    role: exp.role,
+    period: exp.period,
+    location: exp.location,
+    startDate: exp.startDate,
+    endDate: exp.endDate,
+    current: exp.current,
+    description: exp.description,
+    achievements: Array.isArray(exp.achievements) ? exp.achievements : [],
+    techStack: Array.isArray(exp.techStack) ? exp.techStack : [],
+    teamSize: exp.teamSize,
+    featured: exp.featured,
+    sortOrder: exp.sortOrder,
+  }));
+
+  const about: AboutData = {
     title: aboutData.title,
     content: aboutData.content,
-    highlights: (aboutData.highlights as Highlight[]) || [],
+    highlights: (aboutData.highlights as HighlightData[]) || [],
   };
 
-  // Transform profile to match expected interface
-  const profile = {
+  const profile: ProfileData = {
     name: profileData.name,
     email: profileData.email,
     bio: profileData.bio,
@@ -45,8 +102,7 @@ export default async function Home() {
     available: profileData.available ?? false,
   };
 
-  // Transform skills to match expected interface
-  const skills = skillsData.map(s => ({
+  const skills: SkillData[] = skillsData.map((s) => ({
     id: s.id,
     name: s.name,
     level: s.level ?? 50,
@@ -56,8 +112,7 @@ export default async function Home() {
     personas: (s.personas as string[]) || ['global'],
   }));
 
-  // Transform certificates to match expected interface
-  const certificates = certificatesData.map(c => ({
+  const certificates: CertificateData[] = certificatesData.map((c) => ({
     id: c.id,
     name: c.name,
     issuer: c.issuer,
@@ -71,14 +126,16 @@ export default async function Home() {
   }));
 
   return (
-    <HomeClient 
-      projects={projects} 
-      about={about} 
+    <HomeClient
+      heroContent={heroContent}
+      experiences={experiences}
+      projects={projects}
+      caseStudies={caseStudies}
+      architectureDocs={architectureDocs}
+      about={about}
       profile={profile}
       skills={skills}
       certificates={certificates}
-      caseStudies={caseStudies}
-      architectureDocs={architectureDocs}
     />
   );
 }

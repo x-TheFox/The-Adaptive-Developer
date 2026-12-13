@@ -1,12 +1,47 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Trash2, Loader2, Save, X, Cloud, Database, ExternalLink, FileText, Edit2, Image } from 'lucide-react';
-import { UploadButton } from '@/lib/uploadthing';
+import { useEffect, useState } from 'react';
+import Image from 'next/image';
+import {
+  BookOpen,
+  Cloud,
+  Database,
+  Edit2,
+  ExternalLink,
+  FileText,
+  Loader2,
+  Plus,
+  Save,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { UploadButton } from '@/lib/uploadthing';
+import {
+  adminFetch,
+  formatAdminDate,
+  getSourceMeta,
+  isSafeImageSrc,
+  slugifyInput,
+  toNullableString,
+} from '../_components/admin-api';
+import {
+  ChipInput,
+  ConfirmDialog,
+  MarkdownField,
+  StudioBadge,
+  StudioBanner,
+  StudioEmptyState,
+  StudioLoading,
+  StudioModal,
+  StudioPageHeader,
+  studioInputClass,
+  studioLabelClass,
+  studioPrimaryBtnClass,
+  studioSecondaryBtnClass,
+} from '../_components/studio-ui';
 
-interface CaseStudy {
+interface CaseStudyRecord {
   id: string;
   slug: string;
   title: string;
@@ -17,490 +52,623 @@ interface CaseStudy {
   featured: boolean;
   coverImage: string | null;
   pdfUrl: string | null;
-  tags: string[];
+  relatedProjectId: string | null;
+  tags: string[] | null;
   date: string | null;
   content: string | null;
+  sortOrder: number | null;
   source: 'notion' | 'local';
   notionId: string | null;
 }
 
-const industries = ['tech', 'finance', 'healthcare', 'retail', 'gaming', 'other'];
-const types = ['product-design', 'system-design', 'ux-research', 'branding', 'full-project'];
+interface CaseStudyFormState {
+  title: string;
+  slug: string;
+  description: string;
+  client: string;
+  industry: string;
+  type: string;
+  featured: boolean;
+  coverImage: string;
+  pdfUrl: string;
+  relatedProjectId: string;
+  tags: string[];
+  date: string;
+  content: string;
+  sortOrder: string;
+}
 
-const isLocalAddition = (item: CaseStudy) => item.source === 'local';
+const INDUSTRIES = ['tech', 'finance', 'healthcare', 'retail', 'gaming', 'other'] as const;
+const TYPES = [
+  'product-design',
+  'system-design',
+  'ux-research',
+  'branding',
+  'full-project',
+] as const;
 
-export default function CaseStudiesPage() {
-  const [caseStudies, setCaseStudies] = useState<CaseStudy[]>([]);
+const EMPTY_FORM: CaseStudyFormState = {
+  title: '',
+  slug: '',
+  description: '',
+  client: '',
+  industry: 'tech',
+  type: 'full-project',
+  featured: false,
+  coverImage: '',
+  pdfUrl: '',
+  relatedProjectId: '',
+  tags: [],
+  date: '',
+  content: '',
+  sortOrder: '0',
+};
+
+export default function CaseStudiesAdminPage() {
+  const [caseStudies, setCaseStudies] = useState<CaseStudyRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false);
-  const [editingItem, setEditingItem] = useState<CaseStudy | null>(null);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  
-  const [formData, setFormData] = useState({
-    title: '',
-    slug: '',
-    description: '',
-    client: '',
-    industry: 'tech',
-    type: 'full-project',
-    featured: false,
-    coverImage: '',
-    pdfUrl: '',
-    tags: '',
-    date: '',
-    content: '',
-  });
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<CaseStudyRecord | null>(null);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<CaseStudyRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const [form, setForm] = useState<CaseStudyFormState>(EMPTY_FORM);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    fetchCaseStudies();
+    let active = true;
+    adminFetch<CaseStudyRecord[]>('/api/cms/case-studies').then((res) => {
+      if (!active) return;
+      if (res.ok && Array.isArray(res.data)) {
+        setCaseStudies(res.data);
+      } else if (res.status !== 401) {
+        setBanner({ type: 'error', text: res.error || 'Failed to load case studies.' });
+      }
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const fetchCaseStudies = async () => {
-    try {
-      const response = await fetch('/api/cms/case-studies');
-      const data = await response.json();
-      if (data.success) {
-        setCaseStudies(data.data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch case studies:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const generateSlug = (title: string) => {
-    return title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-  };
-
-  const resetForm = () => {
-    setFormData({
-      title: '',
-      slug: '',
-      description: '',
-      client: '',
-      industry: 'tech',
-      type: 'full-project',
-      featured: false,
-      coverImage: '',
-      pdfUrl: '',
-      tags: '',
-      date: '',
-      content: '',
-    });
+  const openCreateModal = () => {
     setEditingItem(null);
+    setSlugTouched(false);
+    setForm({ ...EMPTY_FORM, sortOrder: String(caseStudies.length) });
+    setFormError(null);
+    setModalOpen(true);
   };
 
-  const handleSubmit = async () => {
-    if (!formData.title.trim() || !formData.slug.trim()) return;
-    
-    setIsSaving(true);
-    setMessage(null);
-
-    try {
-      const payload = {
-        ...formData,
-        tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean),
-        ...(editingItem ? { id: editingItem.id } : {}),
-      };
-
-      const response = await fetch('/api/cms/case-studies', {
-        method: editingItem ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setMessage({ type: 'success', text: editingItem ? 'Case study updated!' : 'Case study added!' });
-        if (editingItem) {
-          setCaseStudies(prev => prev.map(cs => cs.id === data.data.id ? data.data : cs));
-        } else {
-          setCaseStudies(prev => [...prev, data.data]);
-        }
-        setShowAddModal(false);
-        resetForm();
-      } else {
-        setMessage({ type: 'error', text: data.error || 'Failed to save case study' });
-      }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'An error occurred' });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleEdit = (item: CaseStudy) => {
+  const openEditModal = (item: CaseStudyRecord) => {
     setEditingItem(item);
-    setFormData({
+    setSlugTouched(true);
+    setForm({
       title: item.title,
       slug: item.slug,
-      description: item.description || '',
-      client: item.client || '',
-      industry: item.industry,
-      type: item.type,
-      featured: item.featured,
-      coverImage: item.coverImage || '',
-      pdfUrl: item.pdfUrl || '',
-      tags: (item.tags || []).join(', '),
-      date: item.date || '',
-      content: item.content || '',
+      description: item.description ?? '',
+      client: item.client ?? '',
+      industry: item.industry || 'tech',
+      type: item.type || 'full-project',
+      featured: Boolean(item.featured),
+      coverImage: item.coverImage ?? '',
+      pdfUrl: item.pdfUrl ?? '',
+      relatedProjectId: item.relatedProjectId ?? '',
+      tags: Array.isArray(item.tags) ? item.tags : [],
+      date: item.date ?? '',
+      content: item.content ?? '',
+      sortOrder: String(item.sortOrder ?? 0),
     });
-    setShowAddModal(true);
+    setFormError(null);
+    setModalOpen(true);
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this case study? This will also delete it from Notion if synced.')) return;
+  const handleTitleChange = (value: string) => {
+    setForm((prev) => ({
+      ...prev,
+      title: value,
+      slug: !editingItem && !slugTouched ? slugifyInput(value, '') : prev.slug,
+    }));
+  };
 
-    try {
-      const response = await fetch(`/api/cms/case-studies?id=${id}`, {
-        method: 'DELETE',
-      });
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
 
-      const data = await response.json();
-
-      if (data.success) {
-        setCaseStudies(prev => prev.filter(cs => cs.id !== id));
-        setMessage({ type: 'success', text: 'Case study deleted!' });
-      } else {
-        setMessage({ type: 'error', text: data.error || 'Failed to delete' });
-      }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'An error occurred' });
+    const normalizedSlug = form.slug.trim();
+    if (!form.title.trim() || !normalizedSlug) {
+      setFormError('Title and slug are required.');
+      return;
     }
+
+    const sortOrderVal = Number.parseInt(form.sortOrder.trim() || '0', 10);
+    const payload = {
+      ...(editingItem ? { id: editingItem.id } : {}),
+      title: form.title.trim(),
+      slug: normalizedSlug,
+      description: toNullableString(form.description),
+      client: toNullableString(form.client),
+      industry: form.industry,
+      type: form.type,
+      featured: form.featured,
+      coverImage: toNullableString(form.coverImage),
+      pdfUrl: toNullableString(form.pdfUrl),
+      relatedProjectId: toNullableString(form.relatedProjectId),
+      tags: form.tags,
+      date: toNullableString(form.date),
+      content: toNullableString(form.content),
+      sortOrder: Number.isNaN(sortOrderVal) ? 0 : sortOrderVal,
+    };
+
+    setIsSaving(true);
+    const res = await adminFetch<CaseStudyRecord>('/api/cms/case-studies', {
+      method: editingItem ? 'PUT' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok && res.data) {
+      const saved = res.data;
+      if (editingItem) {
+        setCaseStudies((prev) => prev.map((cs) => (cs.id === saved.id ? saved : cs)));
+        setBanner({ type: 'success', text: `Updated case study "${saved.title}".` });
+      } else {
+        setCaseStudies((prev) => [...prev, saved]);
+        setBanner({ type: 'success', text: `Created case study "${saved.title}".` });
+      }
+      setModalOpen(false);
+    } else if (res.status !== 401) {
+      setFormError(res.error || 'Failed to save case study.');
+    }
+    setIsSaving(false);
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-8 h-8 animate-spin text-zinc-400" />
-      </div>
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+
+    const res = await adminFetch(
+      `/api/cms/case-studies?id=${encodeURIComponent(deleteTarget.id)}`,
+      { method: 'DELETE' }
     );
-  }
+
+    if (res.ok) {
+      setCaseStudies((prev) => prev.filter((cs) => cs.id !== deleteTarget.id));
+      setBanner({ type: 'success', text: `Deleted case study "${deleteTarget.title}".` });
+      setDeleteTarget(null);
+    } else if (res.status !== 401) {
+      setBanner({ type: 'error', text: res.error || 'Failed to delete case study.' });
+    }
+    setIsDeleting(false);
+  };
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">Case Studies</h1>
-          <p className="text-zinc-500 mt-1">Manage case studies - Notion synced + local additions</p>
-        </div>
-        <button
-          onClick={() => { resetForm(); setShowAddModal(true); }}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Add Case Study
-        </button>
-      </div>
+    <div className="space-y-6">
+      <StudioPageHeader
+        telemetry="EDITORIAL // /api/cms/case-studies"
+        title="Case Studies"
+        description="Author long-form design & engineering case studies with attached PDF decks, Notion sync, and Markdown previews."
+        actions={
+          <button type="button" onClick={openCreateModal} className={studioPrimaryBtnClass}>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            New Case Study
+          </button>
+        }
+      />
 
-      {/* Message */}
-      {message && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`p-4 rounded-lg ${
-            message.type === 'success'
-              ? 'bg-green-500/10 border border-green-500/20 text-green-400'
-              : 'bg-red-500/10 border border-red-500/20 text-red-400'
-          }`}
-        >
-          {message.text}
-        </motion.div>
-      )}
+      <StudioBanner message={banner} onDismiss={() => setBanner(null)} />
 
-      {/* Case Studies Grid */}
-      <div className="grid grid-cols-1 gap-4">
-        <AnimatePresence>
-          {caseStudies.map((cs) => (
-            <motion.div
-              key={cs.id}
-              layout
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.9 }}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3"
-            >
-              <div className="flex items-start gap-4">
-                {cs.coverImage ? (
-                  <img
-                    src={cs.coverImage}
-                    alt={cs.title}
-                    className="w-20 h-20 rounded-lg object-cover bg-zinc-800"
-                  />
-                ) : (
-                  <div className="w-20 h-20 rounded-lg bg-zinc-800 flex items-center justify-center">
-                    <FileText className="w-8 h-8 text-zinc-600" />
-                  </div>
-                )}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-medium text-white">{cs.title}</h3>
-                      <p className="text-sm text-zinc-500 line-clamp-2">{cs.description || 'No description'}</p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {isLocalAddition(cs) ? (
-                        <Database className="w-4 h-4 text-purple-400" aria-label="Local addition" />
-                      ) : (
-                        <Cloud className="w-4 h-4 text-blue-400" aria-label="Synced from Notion" />
-                      )}
-                      <button
-                        onClick={() => handleEdit(cs)}
-                        className="p-1.5 rounded-lg text-zinc-500 hover:text-blue-400 hover:bg-blue-500/10 transition-colors"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(cs.id)}
-                        className="p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    <span className="px-2 py-0.5 text-xs rounded-full bg-zinc-800 text-zinc-400">
-                      {cs.industry}
-                    </span>
-                    <span className="px-2 py-0.5 text-xs rounded-full bg-zinc-800 text-zinc-400">
-                      {cs.type}
-                    </span>
-                    {cs.featured && (
-                      <span className="px-2 py-0.5 text-xs rounded-full bg-amber-500/20 text-amber-400">
-                        Featured
-                      </span>
-                    )}
-                    {cs.pdfUrl && (
-                      <a
-                        href={cs.pdfUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-1 px-2 py-0.5 text-xs rounded-full bg-blue-500/20 text-blue-400 hover:bg-blue-500/30"
-                      >
-                        <FileText className="w-3 h-3" />
-                        PDF
-                      </a>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </AnimatePresence>
-      </div>
+      {isLoading ? (
+        <StudioLoading label="Loading case studies…" />
+      ) : caseStudies.length === 0 ? (
+        <StudioEmptyState
+          icon={<BookOpen className="w-5 h-5" aria-hidden="true" />}
+          title="No case studies published"
+          description="Create deep-dive case studies documenting product discovery, architecture, and measurable impact."
+          action={
+            <button type="button" onClick={openCreateModal} className={studioPrimaryBtnClass}>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add Case Study
+            </button>
+          }
+        />
+      ) : (
+        <div className="space-y-3">
+          {caseStudies.map((cs) => {
+            const isNotionLinked = cs.source === 'notion' || Boolean(cs.notionId);
+            const sourceMeta = getSourceMeta(isNotionLinked ? 'notion' : cs.source);
 
-      {caseStudies.length === 0 && (
-        <div className="text-center py-12 text-zinc-500">
-          No case studies found. Add some case studies or sync from Notion.
-        </div>
-      )}
-
-      {/* Add/Edit Modal */}
-      <AnimatePresence>
-        {showAddModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-            onClick={(e) => e.target === e.currentTarget && setShowAddModal(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-bold text-white">
-                  {editingItem ? 'Edit Case Study' : 'Add New Case Study'}
-                </h2>
-                <button
-                  onClick={() => { setShowAddModal(false); resetForm(); }}
-                  className="p-2 rounded-lg text-zinc-500 hover:text-white hover:bg-zinc-800 transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Title *</label>
-                    <input
-                      type="text"
-                      value={formData.title}
-                      onChange={(e) => {
-                        setFormData({ 
-                          ...formData, 
-                          title: e.target.value,
-                          slug: formData.slug || generateSlug(e.target.value)
-                        });
-                      }}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="E-commerce Redesign"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Slug *</label>
-                    <input
-                      type="text"
-                      value={formData.slug}
-                      onChange={(e) => setFormData({ ...formData, slug: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="e-commerce-redesign"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-400 mb-2">Description</label>
-                  <textarea
-                    value={formData.description}
-                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                    rows={2}
-                    placeholder="Brief description of the case study..."
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Client</label>
-                    <input
-                      type="text"
-                      value={formData.client}
-                      onChange={(e) => setFormData({ ...formData, client: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="Company Name"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Date</label>
-                    <input
-                      type="date"
-                      value={formData.date}
-                      onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Industry</label>
-                    <select
-                      value={formData.industry}
-                      onChange={(e) => setFormData({ ...formData, industry: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                    >
-                      {industries.map(ind => (
-                        <option key={ind} value={ind}>{ind.charAt(0).toUpperCase() + ind.slice(1)}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Type</label>
-                    <select
-                      value={formData.type}
-                      onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                    >
-                      {types.map(t => (
-                        <option key={t} value={t}>{t.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ')}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-400 mb-2">Tags (comma-separated)</label>
-                  <input
-                    type="text"
-                    value={formData.tags}
-                    onChange={(e) => setFormData({ ...formData, tags: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                    placeholder="react, figma, ux"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">Cover Image URL</label>
-                    <input
-                      type="text"
-                      value={formData.coverImage}
-                      onChange={(e) => setFormData({ ...formData, coverImage: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="https://..."
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium text-zinc-400 mb-2">PDF URL</label>
-                    <input
-                      type="text"
-                      value={formData.pdfUrl}
-                      onChange={(e) => setFormData({ ...formData, pdfUrl: e.target.value })}
-                      className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none"
-                      placeholder="https://..."
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-zinc-400 mb-2">Content (Markdown)</label>
-                  <textarea
-                    value={formData.content}
-                    onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                    className="w-full px-4 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white focus:border-blue-500 focus:outline-none font-mono text-sm"
-                    rows={6}
-                    placeholder="# Overview&#10;&#10;Describe the case study..."
-                  />
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    id="featured"
-                    checked={formData.featured}
-                    onChange={(e) => setFormData({ ...formData, featured: e.target.checked })}
-                    className="w-4 h-4 rounded bg-zinc-800 border-zinc-700"
-                  />
-                  <label htmlFor="featured" className="text-sm text-zinc-400">Featured case study</label>
-                </div>
-
-                <div className="flex gap-3 pt-4">
-                  <button
-                    onClick={() => { setShowAddModal(false); resetForm(); }}
-                    className="flex-1 px-4 py-2 rounded-lg border border-zinc-700 text-zinc-400 hover:bg-zinc-800 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleSubmit}
-                    disabled={isSaving || !formData.title.trim() || !formData.slug.trim()}
-                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors disabled:opacity-50"
-                  >
-                    {isSaving ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
+            return (
+              <article
+                key={cs.id}
+                className="rounded-xl border border-white/[0.08] bg-[#0c0d11] p-5 transition-colors hover:border-white/[0.15]"
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="flex items-start gap-4 min-w-0 flex-1">
+                    {isSafeImageSrc(cs.coverImage) ? (
+                      <Image
+                        src={cs.coverImage}
+                        alt={cs.title}
+                        width={84}
+                        height={64}
+                        unoptimized
+                        className="h-16 w-21 rounded-lg border border-white/[0.08] object-cover bg-[#11131a] shrink-0"
+                      />
                     ) : (
-                      <Save className="w-4 h-4" />
+                      <div className="flex h-16 w-21 items-center justify-center rounded-lg border border-white/[0.08] bg-[#11131a] text-zinc-500 shrink-0">
+                        <BookOpen className="w-6 h-6" aria-hidden="true" />
+                      </div>
                     )}
-                    {editingItem ? 'Update' : 'Add'} Case Study
-                  </button>
+
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-mono text-zinc-500 telemetry-num">
+                          #{cs.sortOrder ?? 0}
+                        </span>
+                        <h2 className="text-base font-semibold text-zinc-100 truncate">
+                          {cs.title}
+                        </h2>
+                        <span className="text-xs font-mono text-zinc-500">/{cs.slug}</span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <StudioBadge tone="neutral">{cs.industry}</StudioBadge>
+                        <StudioBadge tone="info">{cs.type}</StudioBadge>
+                        {cs.client && <StudioBadge tone="neutral">{cs.client}</StudioBadge>}
+                        {cs.featured && (
+                          <StudioBadge tone="warning">
+                            <Star className="w-3 h-3" aria-hidden="true" />
+                            featured
+                          </StudioBadge>
+                        )}
+                        <StudioBadge tone={sourceMeta.tone}>
+                          {isNotionLinked ? (
+                            <Cloud className="w-3 h-3" aria-hidden="true" />
+                          ) : (
+                            <Database className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          {sourceMeta.label}
+                        </StudioBadge>
+                        {cs.date && (
+                          <span className="text-[11px] font-mono text-zinc-500 telemetry-num">
+                            {formatAdminDate(cs.date)}
+                          </span>
+                        )}
+                      </div>
+
+                      {cs.description && (
+                        <p className="text-sm text-zinc-400 line-clamp-2 max-w-3xl">
+                          {cs.description}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        {(cs.tags || []).map((tag) => (
+                          <span
+                            key={tag}
+                            className="rounded border border-white/[0.08] bg-[#11131a] px-2 py-0.5 text-[11px] font-mono text-zinc-300"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                        {cs.pdfUrl && (
+                          <a
+                            href={cs.pdfUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded border border-[#5B8DEF]/30 bg-[#5B8DEF]/10 px-2 py-0.5 text-[11px] font-mono text-[#8FB2F5] hover:text-white transition-colors"
+                          >
+                            <FileText className="w-3 h-3" aria-hidden="true" />
+                            PDF Deck
+                            <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(cs)}
+                      aria-label={`Edit ${cs.title}`}
+                      className={cn(studioSecondaryBtnClass, 'px-3 py-1.5 text-xs')}
+                    >
+                      <Edit2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(cs)}
+                      aria-label={`Delete ${cs.title}`}
+                      className="rounded-lg border border-white/[0.08] bg-[#11131a] p-2 text-zinc-400 hover:border-[#E26D69]/35 hover:bg-[#E26D69]/10 hover:text-[#EE9B98] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E26D69]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <StudioModal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingItem ? `Edit Case Study · ${editingItem.title}` : 'New Case Study'}
+        subtitle={editingItem ? `slug: ${editingItem.slug}` : 'POST /api/cms/case-studies'}
+        maxWidth="max-w-4xl"
+      >
+        <form onSubmit={handleSave} className="space-y-5">
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-lg border border-[#E26D69]/30 bg-[#E26D69]/10 px-3.5 py-2.5 text-xs text-[#EE9B98]"
+            >
+              {formError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="cs-title" className={studioLabelClass}>
+                Title *
+              </label>
+              <input
+                id="cs-title"
+                type="text"
+                autoComplete="off"
+                value={form.title}
+                onChange={(e) => handleTitleChange(e.target.value)}
+                placeholder="Checkout Latency Overhaul…"
+                className={studioInputClass}
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="cs-slug" className={studioLabelClass}>
+                Slug *
+              </label>
+              <input
+                id="cs-slug"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={form.slug}
+                onChange={(e) => {
+                  setSlugTouched(true);
+                  setForm({ ...form, slug: e.target.value });
+                }}
+                placeholder="checkout-latency-overhaul…"
+                className={cn(studioInputClass, 'font-mono')}
+                required
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="cs-description" className={studioLabelClass}>
+              Summary
+            </label>
+            <textarea
+              id="cs-description"
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="Executive abstract for the case study card…"
+              className={studioInputClass}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label htmlFor="cs-client" className={studioLabelClass}>
+                Client
+              </label>
+              <input
+                id="cs-client"
+                type="text"
+                autoComplete="off"
+                value={form.client}
+                onChange={(e) => setForm({ ...form, client: e.target.value })}
+                placeholder="Acme Corp…"
+                className={studioInputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="cs-date" className={studioLabelClass}>
+                Date
+              </label>
+              <input
+                id="cs-date"
+                type="date"
+                value={form.date}
+                onChange={(e) => setForm({ ...form, date: e.target.value })}
+                className={studioInputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="cs-sort" className={studioLabelClass}>
+                Sort Order
+              </label>
+              <input
+                id="cs-sort"
+                type="number"
+                value={form.sortOrder}
+                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
+                className={cn(studioInputClass, 'telemetry-num')}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label htmlFor="cs-industry" className={studioLabelClass}>
+                Industry
+              </label>
+              <select
+                id="cs-industry"
+                value={form.industry}
+                onChange={(e) => setForm({ ...form, industry: e.target.value })}
+                className={studioInputClass}
+              >
+                {INDUSTRIES.map((ind) => (
+                  <option key={ind} value={ind}>
+                    {ind}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="cs-type" className={studioLabelClass}>
+                Engagement Type
+              </label>
+              <select
+                id="cs-type"
+                value={form.type}
+                onChange={(e) => setForm({ ...form, type: e.target.value })}
+                className={studioInputClass}
+              >
+                {TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="cs-related" className={studioLabelClass}>
+                Related Project Slug/ID
+              </label>
+              <input
+                id="cs-related"
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                value={form.relatedProjectId}
+                onChange={(e) => setForm({ ...form, relatedProjectId: e.target.value })}
+                placeholder="optional project slug…"
+                className={cn(studioInputClass, 'font-mono')}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="cs-cover" className={studioLabelClass}>
+                Cover Image URL
+              </label>
+              <input
+                id="cs-cover"
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                value={form.coverImage}
+                onChange={(e) => setForm({ ...form, coverImage: e.target.value })}
+                placeholder="https://…"
+                className={studioInputClass}
+              />
+            </div>
+            <div className="space-y-2">
+              <label htmlFor="cs-pdf" className={studioLabelClass}>
+                Case Study PDF URL (16MB max)
+              </label>
+              <input
+                id="cs-pdf"
+                type="text"
+                spellCheck={false}
+                autoComplete="off"
+                value={form.pdfUrl}
+                onChange={(e) => setForm({ ...form, pdfUrl: e.target.value })}
+                placeholder="https://…"
+                className={studioInputClass}
+              />
+              <UploadButton
+                endpoint="caseStudyPdf"
+                onClientUploadComplete={(res) => {
+                  const url = res?.[0]?.url || res?.[0]?.serverData?.url;
+                  if (url) setForm((prev) => ({ ...prev, pdfUrl: url }));
+                }}
+                onUploadError={(error) => {
+                  setFormError(`PDF upload failed: ${error.message}`);
+                }}
+              />
+            </div>
+          </div>
+
+          <ChipInput
+            id="cs-tags"
+            label="Tags"
+            values={form.tags}
+            onChange={(next) => setForm({ ...form, tags: next })}
+            placeholder="Next.js, UX Research, Performance…"
+          />
+
+          <label className="inline-flex items-center gap-2 text-sm text-zinc-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.featured}
+              onChange={(e) => setForm({ ...form, featured: e.target.checked })}
+              className="h-4 w-4 rounded border-white/20 bg-[#11131a] accent-[#D99B4E]"
+            />
+            Featured case study
+          </label>
+
+          <MarkdownField
+            id="cs-content"
+            label="Case Study Content (Markdown)"
+            value={form.content}
+            onChange={(next) => setForm({ ...form, content: next })}
+            placeholder="# Context & Problem&#10;&#10;Detail constraints, solution design, and measurable impact…"
+            rows={10}
+          />
+
+          <div className="flex justify-end gap-2.5 pt-4 border-t border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              disabled={isSaving}
+              className={studioSecondaryBtnClass}
+            >
+              Cancel
+            </button>
+            <button type="submit" disabled={isSaving} className={studioPrimaryBtnClass}>
+              {isSaving ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  Saving…
+                </>
+              ) : (
+                <>
+                  <Save className="w-4 h-4" aria-hidden="true" />
+                  {editingItem ? 'Update Case Study' : 'Create Case Study'}
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </StudioModal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Case Study"
+        description={
+          deleteTarget
+            ? `Delete "${deleteTarget.title}"? ${
+                deleteTarget.notionId
+                  ? 'This will also archive the linked page in Notion.'
+                  : 'This deletes the case study from Postgres.'
+              }`
+            : ''
+        }
+        isProcessing={isDeleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

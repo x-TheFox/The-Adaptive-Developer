@@ -1,138 +1,94 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { cn } from '@/lib/utils';
-import { PersonaType } from '@/types/persona';
+import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
-import { useScrollReveal } from '@/hooks/useScrollReveal';
-
-interface Skill {
-  id?: string;
-  name: string;
-  level: number; // 0-100
-  category: string;
-  years?: number | null;
-  icon?: string | null;
-  personas?: string[] | null; // PersonaType[] | ['global'] - which personas see this skill
-}
+import { cn } from '@/lib/utils';
+import type { SkillData } from './types';
 
 interface SkillsProps {
-  skills?: Skill[];
+  skills?: SkillData[];
   className?: string;
 }
 
-// Default skills (can be overridden via props or fetched from Notion)
-const DEFAULT_SKILLS: Skill[] = [
-  // Frontend
-  { name: 'React/Next.js', level: 95, category: 'frontend', years: 5 },
-  { name: 'TypeScript', level: 90, category: 'frontend', years: 4 },
-  { name: 'Tailwind CSS', level: 90, category: 'frontend', years: 3 },
-  { name: 'Vue.js', level: 75, category: 'frontend', years: 2 },
-  // Backend
-  { name: 'Node.js', level: 90, category: 'backend', years: 5 },
-  { name: 'Python', level: 80, category: 'backend', years: 4 },
-  { name: 'PostgreSQL', level: 85, category: 'backend', years: 4 },
-  { name: 'GraphQL', level: 80, category: 'backend', years: 3 },
-  // DevOps
-  { name: 'Docker', level: 80, category: 'devops', years: 3 },
-  { name: 'AWS', level: 75, category: 'devops', years: 3 },
-  { name: 'CI/CD', level: 85, category: 'devops', years: 4 },
-  // Design
-  { name: 'Figma', level: 80, category: 'design', years: 3 },
-  { name: 'UI/UX Design', level: 75, category: 'design', years: 3 },
-  // Leadership
-  { name: 'Team Leadership', level: 80, category: 'leadership', years: 3 },
-  { name: 'Agile/Scrum', level: 85, category: 'leadership', years: 4 },
-  { name: 'System Design', level: 80, category: 'leadership', years: 3 },
-];
-
 type SkillCategory = 'frontend' | 'backend' | 'devops' | 'design' | 'leadership' | 'other';
 
-// Persona-specific skill presentation
-const PERSONA_SKILL_CONFIG: Record<PersonaType, {
-  categories: SkillCategory[];
-  displayStyle: 'bars' | 'grid' | 'tree' | 'tags';
-  showYears: boolean;
-  showLevel: boolean;
-  groupBy: 'category' | 'level' | 'none';
-  title: string;
-  subtitle: string;
-}> = {
+const PERSONA_SKILL_CONFIG: Record<
+  PersonaType,
+  {
+    categories: SkillCategory[];
+    displayStyle: 'bars' | 'grid' | 'tree' | 'tags';
+    showYears: boolean;
+    showLevel: boolean;
+    groupBy: 'category' | 'none';
+    title: string;
+    subtitle: string;
+  }
+> = {
   recruiter: {
-    categories: ['frontend', 'backend', 'leadership'],
+    categories: ['frontend', 'backend', 'leadership', 'devops', 'design', 'other'],
     displayStyle: 'grid',
     showYears: true,
     showLevel: false,
     groupBy: 'category',
-    title: 'Technical Skills',
-    subtitle: 'Core competencies and areas of expertise',
+    title: 'Core Competencies',
+    subtitle: 'Verified capabilities across frontend, backend, and delivery.',
   },
   engineer: {
-    categories: ['frontend', 'backend', 'devops'],
+    categories: ['frontend', 'backend', 'devops', 'other'],
     displayStyle: 'bars',
     showYears: true,
     showLevel: true,
     groupBy: 'category',
-    title: 'Tech Stack',
-    subtitle: 'Languages, frameworks, and tools I work with daily',
+    title: 'Technical Stack',
+    subtitle: 'Languages, runtimes, and infrastructure tools used in production.',
   },
   designer: {
-    categories: ['design', 'frontend'],
+    categories: ['design', 'frontend', 'other'],
     displayStyle: 'grid',
     showYears: false,
     showLevel: true,
     groupBy: 'none',
-    title: 'Design Tools',
-    subtitle: 'From ideation to implementation',
+    title: 'Design & UI Craft',
+    subtitle: 'Motion systems, component engineering, and visual tooling.',
   },
   cto: {
-    categories: ['leadership', 'backend', 'devops'],
+    categories: ['leadership', 'backend', 'devops', 'frontend', 'other'],
     displayStyle: 'tree',
     showYears: true,
     showLevel: false,
     groupBy: 'category',
-    title: 'Capabilities',
-    subtitle: 'Technical leadership and system architecture',
+    title: 'Architectural Capabilities',
+    subtitle: 'Systems engineering, observability, and technical leadership.',
   },
   gamer: {
-    categories: ['frontend', 'backend', 'design'],
+    categories: ['frontend', 'backend', 'design', 'other'],
     displayStyle: 'tags',
     showYears: false,
     showLevel: false,
     groupBy: 'none',
-    title: 'Game Dev Skills',
-    subtitle: 'Tools for creating interactive experiences',
+    title: 'Real-Time & Graphics Stack',
+    subtitle: 'WebGL shaders, physics loops, and interactive pipelines.',
   },
   curious: {
-    categories: ['frontend', 'backend', 'design', 'devops'],
+    categories: ['frontend', 'backend', 'design', 'devops', 'leadership', 'other'],
     displayStyle: 'grid',
     showYears: false,
     showLevel: false,
     groupBy: 'category',
-    title: 'Skills',
-    subtitle: 'A broad overview of technical abilities',
+    title: 'Skills & Tooling',
+    subtitle: 'Technologies and disciplines across recent work.',
   },
 };
 
 const CATEGORY_LABELS: Record<SkillCategory, string> = {
-  frontend: 'Frontend',
-  backend: 'Backend',
-  devops: 'DevOps',
-  design: 'Design',
-  leadership: 'Leadership',
+  frontend: 'Frontend & UI',
+  backend: 'Backend & Data',
+  devops: 'Infrastructure & Ops',
+  design: 'Design & Motion',
+  leadership: 'Architecture & Leadership',
   other: 'Other',
 };
 
-const CATEGORY_COLORS: Record<SkillCategory, string> = {
-  frontend: 'bg-blue-500',
-  backend: 'bg-green-500',
-  devops: 'bg-orange-500',
-  design: 'bg-purple-500',
-  leadership: 'bg-amber-500',
-  other: 'bg-zinc-500',
-};
-
-// Helper to normalize category strings
 function normalizeCategory(category: string): SkillCategory {
   const normalized = category.toLowerCase();
   if (['frontend', 'backend', 'devops', 'design', 'leadership'].includes(normalized)) {
@@ -141,285 +97,195 @@ function normalizeCategory(category: string): SkillCategory {
   return 'other';
 }
 
-// Extended skill type with normalized category
-interface NormalizedSkill extends Skill {
+interface NormalizedSkill extends SkillData {
   normalizedCategory: SkillCategory;
 }
 
-export function Skills({ skills = DEFAULT_SKILLS, className }: SkillsProps) {
+export function Skills({ skills = [], className }: SkillsProps) {
   const { persona, isAdapting } = usePersona();
-  const { ref, isRevealed } = useScrollReveal();
   const config = PERSONA_SKILL_CONFIG[persona];
+  const tokens = PERSONA_CONFIGS[persona].tokens;
 
-  // Normalize skills to have proper category type
-  const normalizedSkills: NormalizedSkill[] = skills.map(s => ({
+  const normalizedSkills: NormalizedSkill[] = skills.map((s) => ({
     ...s,
     normalizedCategory: normalizeCategory(s.category),
-    years: s.years ?? undefined,
   }));
 
-  // Filter skills based on persona preferences AND skill's persona visibility
-  const filteredSkills = normalizedSkills.filter(s => {
-    // Check category filter
-    if (!config.categories.includes(s.normalizedCategory)) return false;
-    
-    // Check persona visibility (default to global if not set)
-    const skillPersonas = s.personas || ['global'];
-    if (skillPersonas.includes('global')) return true;
-    return skillPersonas.includes(persona);
+  // Respect persona visibility first
+  const visibleForPersona = normalizedSkills.filter((s) => {
+    const skillPersonas = s.personas && s.personas.length > 0 ? s.personas : ['global'];
+    return skillPersonas.includes('global') || skillPersonas.includes(persona);
   });
 
-  // Group skills if needed
-  const groupedSkills = config.groupBy === 'category'
-    ? config.categories.reduce((acc, cat) => {
-        acc[cat] = filteredSkills.filter(s => s.normalizedCategory === cat);
-        return acc;
-      }, {} as Record<SkillCategory, NormalizedSkill[]>)
-    : { all: filteredSkills } as Record<string, NormalizedSkill[]>;
+  // Apply category filter, falling back to all visible skills if category slice is empty
+  const categoryFiltered = visibleForPersona.filter((s) =>
+    config.categories.includes(s.normalizedCategory)
+  );
+  const filteredSkills = categoryFiltered.length > 0 ? categoryFiltered : visibleForPersona;
+
+  const groupedSkills: Record<string, NormalizedSkill[]> =
+    config.groupBy === 'category'
+      ? filteredSkills.reduce<Record<string, NormalizedSkill[]>>((acc, skill) => {
+          const key = skill.normalizedCategory;
+          if (!acc[key]) acc[key] = [];
+          acc[key].push(skill);
+          return acc;
+        }, {})
+      : { all: filteredSkills };
 
   return (
     <section
       id="skills"
       data-section="skills"
-      className={cn('py-24 px-6 relative overflow-hidden', className)}
-      ref={ref}
+      className={cn(
+        'relative border-b border-white/[0.08] py-24 px-6',
+        isAdapting && 'opacity-75 transition-opacity duration-200',
+        className
+      )}
     >
-      <div className="max-w-6xl mx-auto">
-        {/* Section header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={{ duration: 0.5 }}
-          className="mb-12"
-        >
-          <h2 className="text-3xl md:text-4xl font-bold gradient-text-animated mb-4">
+      <div className="mx-auto max-w-6xl">
+        <div className="mb-12 border-b border-white/[0.06] pb-8">
+          <div className="mb-2 font-mono text-xs uppercase tracking-wider text-zinc-500">
+            Capability Matrix
+          </div>
+          <h2 className="font-display text-3xl font-semibold tracking-tight text-white md:text-4xl">
             {config.title}
           </h2>
-          <p className="text-zinc-400 text-lg">
-            {config.subtitle}
-          </p>
-        </motion.div>
+          <p className="mt-2 max-w-2xl text-base text-zinc-400">{config.subtitle}</p>
+        </div>
 
-        {/* Skills display */}
-        {config.displayStyle === 'bars' && (
-          <SkillBars groups={groupedSkills} config={config} isAdapting={isAdapting} />
-        )}
-        {config.displayStyle === 'grid' && (
-          <SkillGrid groups={groupedSkills} config={config} isAdapting={isAdapting} />
-        )}
-        {config.displayStyle === 'tags' && (
-          <SkillTags skills={filteredSkills} isAdapting={isAdapting} />
-        )}
-        {config.displayStyle === 'tree' && (
-          <SkillTree groups={groupedSkills} config={config} isAdapting={isAdapting} />
+        {filteredSkills.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-10 text-center">
+            <p className="font-mono text-xs uppercase tracking-wider text-zinc-500">
+              No skills published yet
+            </p>
+          </div>
+        ) : config.displayStyle === 'bars' ? (
+          <div className="grid grid-cols-1 gap-10 md:grid-cols-2">
+            {Object.entries(groupedSkills).map(([category, items]) => (
+              <div
+                key={category}
+                className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-6"
+              >
+                <h3 className="mb-5 font-mono text-xs uppercase tracking-wider text-zinc-400">
+                  {CATEGORY_LABELS[category as SkillCategory] || category}
+                </h3>
+                <div className="space-y-4">
+                  {items.map((skill) => (
+                    <div key={skill.id || skill.name}>
+                      <div className="mb-1.5 flex items-center justify-between text-sm">
+                        <span className="font-medium text-zinc-200">{skill.name}</span>
+                        <span className="font-mono text-xs text-zinc-400 tabular-nums">
+                          {config.showYears && skill.years ? `${skill.years}y · ` : ''}
+                          {config.showLevel ? `${skill.level}%` : ''}
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${skill.level}%`,
+                            backgroundColor: tokens.accentPrimary,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : config.displayStyle === 'tree' ? (
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            {Object.entries(groupedSkills).map(([category, items]) => (
+              <div
+                key={category}
+                className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-6"
+              >
+                <div className="mb-5 flex items-center gap-2.5">
+                  <span
+                    aria-hidden="true"
+                    className="h-2 w-2 rounded-full"
+                    style={{ backgroundColor: tokens.accentPrimary }}
+                  />
+                  <h3 className="font-display text-base font-semibold text-white">
+                    {CATEGORY_LABELS[category as SkillCategory] || category}
+                  </h3>
+                </div>
+                <ul className="space-y-3">
+                  {items.map((skill) => (
+                    <li
+                      key={skill.id || skill.name}
+                      className="flex items-center justify-between border-b border-white/[0.05] pb-2 text-sm last:border-0 last:pb-0"
+                    >
+                      <span className="text-zinc-200">{skill.name}</span>
+                      {config.showYears && skill.years ? (
+                        <span className="font-mono text-xs text-zinc-500 tabular-nums">
+                          {skill.years}y
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : config.displayStyle === 'tags' ? (
+          <div className="flex flex-wrap gap-2.5">
+            {filteredSkills.map((skill) => (
+              <span
+                key={skill.id || skill.name}
+                className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-[#0c0d11] px-4 py-2 font-mono text-xs text-zinc-200 transition-colors hover:border-[var(--border-accent)]"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: tokens.accentPrimary }}
+                />
+                {skill.name}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-10">
+            {Object.entries(groupedSkills).map(([category, items]) => (
+              <div key={category}>
+                {config.groupBy === 'category' && (
+                  <h3 className="mb-4 font-mono text-xs uppercase tracking-wider text-zinc-400">
+                    {CATEGORY_LABELS[category as SkillCategory] || category}
+                  </h3>
+                )}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {items.map((skill) => (
+                    <div
+                      key={skill.id || skill.name}
+                      className="rounded-xl border border-white/[0.08] bg-[#0c0d11] p-4 transition-colors hover:border-white/[0.16]"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-zinc-100 truncate">
+                          {skill.name}
+                        </span>
+                        <span
+                          aria-hidden="true"
+                          className="h-1.5 w-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: tokens.accentPrimary }}
+                        />
+                      </div>
+                      {(config.showYears && skill.years) || config.showLevel ? (
+                        <div className="mt-2 font-mono text-[11px] text-zinc-500 tabular-nums">
+                          {config.showYears && skill.years ? `${skill.years} yrs` : ''}
+                          {config.showYears && skill.years && config.showLevel ? ' · ' : ''}
+                          {config.showLevel ? `${skill.level}%` : ''}
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </section>
-  );
-}
-
-// Bar chart style (for engineers)
-function SkillBars({ groups, config, isAdapting }: {
-  groups: Record<string, NormalizedSkill[]>;
-  config: typeof PERSONA_SKILL_CONFIG[PersonaType];
-  isAdapting: boolean;
-}) {
-  return (
-    <div className="space-y-12">
-      {Object.entries(groups).map(([category, skills]) => (
-        skills.length > 0 && (
-          <div key={category}>
-            <h3 className="text-lg font-semibold text-zinc-300 mb-6">
-              {CATEGORY_LABELS[category as SkillCategory] || category}
-            </h3>
-            <div className="space-y-4">
-              {skills.map((skill, index) => (
-                <motion.div
-                  key={skill.name}
-                  initial={{ opacity: 0, x: -20 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.28 }}
-                >
-                  <div className="flex justify-between mb-1">
-                    <span className="text-sm text-zinc-300">{skill.name}</span>
-                    <div className="flex items-center gap-3 text-sm text-zinc-500">
-                      {config.showYears && skill.years && <span>{skill.years}y</span>}
-                      {config.showLevel && <span>{skill.level}%</span>}
-                    </div>
-                  </div>
-                  <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ width: 0 }}
-                      whileInView={{ width: `${skill.level}%` }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.6 }}
-                      className={cn('h-full rounded-full', CATEGORY_COLORS[skill.normalizedCategory])}
-                    />
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        )
-      ))}
-    </div>
-  );
-}
-
-// Grid style (for recruiters, designers)
-function SkillGrid({ groups, config, isAdapting }: {
-  groups: Record<string, NormalizedSkill[]>;
-  config: typeof PERSONA_SKILL_CONFIG[PersonaType];
-  isAdapting: boolean;
-}) {
-  return (
-    <div className="space-y-12">
-      {Object.entries(groups).map(([category, skills]) => (
-        skills.length > 0 && (
-          <div key={category}>
-            {config.groupBy === 'category' && (
-              <h3 className="text-lg font-semibold text-zinc-300 mb-6">
-                {CATEGORY_LABELS[category as SkillCategory] || category}
-              </h3>
-            )}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {skills.map((skill, index) => (
-                <motion.div
-                  key={skill.name}
-                  initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  whileHover={{ 
-                    scale: 1.05, 
-                    y: -5,
-                    transition: { type: 'spring', stiffness: 400, damping: 17 }
-                  }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ duration: 0.34 }}
-                  className={cn(
-                    'p-4 rounded-lg bg-zinc-800/50 border border-zinc-700/50',
-                    'hover:border-zinc-500 hover:bg-zinc-800/70 transition-colors cursor-default',
-                    'hover:shadow-lg hover:shadow-zinc-900/50'
-                  )}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-medium text-zinc-200">{skill.name}</span>
-                    <span className={cn('w-2 h-2 rounded-full', CATEGORY_COLORS[skill.normalizedCategory])} />
-                  </div>
-                  {config.showYears && skill.years && (
-                    <span className="text-xs text-zinc-500">{skill.years} years</span>
-                  )}
-                  {config.showLevel && (
-                    <div className="mt-2 h-1 bg-zinc-700 rounded-full overflow-hidden">
-                      <div
-                        className={cn('h-full rounded-full', CATEGORY_COLORS[skill.normalizedCategory])}
-                        style={{ width: `${skill.level}%` }}
-                      />
-                    </div>
-                  )}
-                </motion.div>
-              ))}
-            </div>
-          </div>
-        )
-      ))}
-    </div>
-  );
-}
-
-// Tags style (for gamers)
-function SkillTags({ skills, isAdapting }: { skills: NormalizedSkill[]; isAdapting: boolean }) {
-  return (
-    <div className="flex flex-wrap gap-3">
-      {skills.map((skill, index) => (
-        <motion.span
-          key={skill.name}
-          initial={{ opacity: 0, scale: 0.8, y: 10 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          whileHover={{ 
-            scale: 1.1, 
-            y: -3,
-            boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.3)'
-          }}
-          whileTap={{ scale: 0.95 }}
-          transition={{ 
-            duration: 0.35, 
-            type: 'spring',
-            stiffness: 300
-          }}
-          className={cn(
-            'px-4 py-2 rounded-full text-sm font-medium',
-            'bg-zinc-800 text-zinc-300 border border-zinc-700',
-            'hover:border-zinc-400 hover:text-white transition-colors cursor-default'
-          )}
-        >
-          {skill.name}
-        </motion.span>
-      ))}
-    </div>
-  );
-}
-
-// Tree style (for CTOs)
-function SkillTree({ groups, config, isAdapting }: {
-  groups: Record<string, NormalizedSkill[]>;
-  config: typeof PERSONA_SKILL_CONFIG[PersonaType];
-  isAdapting: boolean;
-}) {
-  return (
-    <div className="grid md:grid-cols-3 gap-8">
-      {Object.entries(groups).map(([category, skills], categoryIndex) => (
-        skills.length > 0 && (
-          <motion.div
-            key={category}
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            whileHover={{ 
-              scale: 1.02,
-              transition: { type: 'spring', stiffness: 400 }
-            }}
-            transition={{ duration: 0.5, delay: categoryIndex * 0.1 }}
-            className={cn(
-              'p-6 rounded-xl bg-zinc-900/50 border border-zinc-800',
-              'relative overflow-hidden group',
-              'hover:border-zinc-600 hover:shadow-xl hover:shadow-zinc-900/50 transition-all duration-300'
-            )}
-          >
-            {/* Subtle glow effect on hover */}
-            <div className="absolute inset-0 bg-gradient-to-br from-white/[0.02] to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            
-            {/* Category header */}
-            <div className="flex items-center gap-3 mb-6 relative">
-              <motion.span 
-                className={cn('w-3 h-3 rounded-full', CATEGORY_COLORS[category as SkillCategory] || CATEGORY_COLORS.other)}
-                whileHover={{ scale: 1.3 }}
-              />
-              <h3 className="text-lg font-semibold text-white">
-                {CATEGORY_LABELS[category as SkillCategory] || category}
-              </h3>
-            </div>
-
-            {/* Skills list */}
-            <ul className="space-y-3 relative">
-              {skills.map((skill, index) => (
-                <motion.li 
-                  key={skill.name} 
-                  className="flex items-center justify-between"
-                  initial={{ opacity: 0, x: -10 }}
-                  whileInView={{ opacity: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.3, delay: categoryIndex * 0.1 + index * 0.05 }}
-                >
-                  <span className="text-zinc-300 group-hover:text-zinc-200 transition-colors">{skill.name}</span>
-                  {config.showYears && skill.years && (
-                    <span className="text-xs text-zinc-500">{skill.years}y exp</span>
-                  )}
-                </motion.li>
-              ))}
-            </ul>
-          </motion.div>
-        )
-      ))}
-    </div>
   );
 }

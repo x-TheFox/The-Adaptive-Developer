@@ -96,7 +96,7 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
       borderAccent: 'rgba(62, 207, 142, 0.24)',
     },
     scrollPhysics: 'cinematic',
-    webglGeometry: 'grid',
+    webglGeometry: 'dag',
   },
   designer: {
     id: 'designer',
@@ -130,7 +130,7 @@ export const PERSONA_CONFIGS: Record<PersonaType, PersonaConfig> = {
       borderAccent: 'rgba(217, 155, 78, 0.24)',
     },
     scrollPhysics: 'calm',
-    webglGeometry: 'dag',
+    webglGeometry: 'grid',
   },
   gamer: {
     id: 'gamer',

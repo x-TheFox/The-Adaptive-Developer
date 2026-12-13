@@ -1,66 +1,54 @@
 import { notFound } from 'next/navigation';
-import { getCaseStudyBySlug, getAllCaseStudySlugs, getCaseStudies } from '@/lib/notion/case-studies';
-import { NotionRenderer } from '@/components/notion';
 import Link from 'next/link';
 import Image from 'next/image';
-import { cn } from '@/lib/utils';
-import { 
-  ArrowLeft, 
-  ArrowRight, 
-  Calendar, 
-  ExternalLink, 
-  FileText, 
-  Sparkles, 
-  Building2,
-  Download,
-  Palette,
-  Code,
-  Search,
+import {
+  ArrowLeft,
+  ArrowRight,
   Briefcase,
-  Layers
+  Building2,
+  Calendar,
+  Code,
+  Download,
+  FileText,
+  Layers,
+  Palette,
+  Search,
 } from 'lucide-react';
-import { CaseStudy } from '@/lib/notion/case-studies';
+import {
+  getAllCaseStudySlugs,
+  getCaseStudies,
+  getCaseStudyBySlug,
+  type CaseStudy,
+} from '@/lib/notion/case-studies';
+import { NotionRenderer } from '@/components/notion';
+import { AnimateIn } from '@/components/animations/AnimateIn';
 import { CaseStudyPdfViewer } from './CaseStudyPdfViewer';
-import { HeavyPageWrapper } from '@/components/animations/HeavyPageWrapper';
 
-// ISR with 5-minute revalidation
 export const revalidate = 300;
-
-// Use dynamic rendering
 export const dynamic = 'force-dynamic';
 
 const TYPE_ICONS: Record<CaseStudy['type'], React.ReactNode> = {
-  'product-design': <Palette size={16} />,
-  'system-design': <Code size={16} />,
-  'ux-research': <Search size={16} />,
-  'branding': <Layers size={16} />,
-  'full-project': <Briefcase size={16} />,
+  'product-design': <Palette className="h-3.5 w-3.5" aria-hidden="true" />,
+  'system-design': <Code className="h-3.5 w-3.5" aria-hidden="true" />,
+  'ux-research': <Search className="h-3.5 w-3.5" aria-hidden="true" />,
+  branding: <Layers className="h-3.5 w-3.5" aria-hidden="true" />,
+  'full-project': <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />,
 };
 
 const TYPE_LABELS: Record<CaseStudy['type'], string> = {
   'product-design': 'Product Design',
   'system-design': 'System Design',
   'ux-research': 'UX Research',
-  'branding': 'Branding',
+  branding: 'Branding',
   'full-project': 'Full Project',
 };
 
-const INDUSTRY_COLORS: Record<CaseStudy['industry'], string> = {
-  tech: 'bg-blue-500/20 text-blue-400 ring-blue-500/30',
-  finance: 'bg-green-500/20 text-green-400 ring-green-500/30',
-  healthcare: 'bg-red-500/20 text-red-400 ring-red-500/30',
-  retail: 'bg-orange-500/20 text-orange-400 ring-orange-500/30',
-  gaming: 'bg-purple-500/20 text-purple-400 ring-purple-500/30',
-  other: 'bg-zinc-500/20 text-zinc-400 ring-zinc-500/30',
-};
-
-// Generate static paths
 export async function generateStaticParams() {
   try {
     const slugs = await getAllCaseStudySlugs();
     return slugs.map((slug) => ({ slug }));
   } catch (error) {
-    console.error('Error generating static params:', error);
+    console.error('Error generating case study static params:', error);
     return [];
   }
 }
@@ -77,204 +65,194 @@ export default async function CaseStudyPage({
     notFound();
   }
 
-  // Get related case studies (same type, excluding current)
   const allCaseStudies = await getCaseStudies();
   const relatedStudies = allCaseStudies
-    .filter(cs => cs.type === caseStudy.type && cs.id !== caseStudy.id)
+    .filter((cs) => cs.type === caseStudy.type && cs.id !== caseStudy.id)
     .slice(0, 3);
 
   return (
-    <HeavyPageWrapper>
-      <main className="min-h-screen bg-zinc-950 text-white">
-      {/* Hero Section */}
-      <div className="relative">
-        {/* Background gradient */}
-        <div className="absolute inset-0 bg-gradient-to-b from-zinc-900 to-zinc-950" />
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-purple-900/20 via-transparent to-transparent" />
-        
-        {/* Back link */}
-        <div className="relative max-w-5xl mx-auto px-6 pt-8">
-          <Link
-            href="/case-studies"
-            className="inline-flex items-center gap-2 text-zinc-400 hover:text-white transition-colors group"
-          >
-            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-            Back to case studies
-          </Link>
-        </div>
-
-        {/* Header */}
-        <header className="relative max-w-5xl mx-auto px-6 py-12 md:py-16">
-          {/* Meta info */}
-          <div className="flex flex-wrap items-center gap-3 mb-6">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-800 text-zinc-300 text-sm">
-              {TYPE_ICONS[caseStudy.type]}
-              {TYPE_LABELS[caseStudy.type]}
-            </span>
-            
-            <span className={cn(
-              'px-3 py-1.5 text-sm font-medium rounded-full capitalize ring-1',
-              INDUSTRY_COLORS[caseStudy.industry]
-            )}>
-              {caseStudy.industry}
-            </span>
-            
-            {caseStudy.featured && (
-              <span className="px-3 py-1.5 text-sm font-medium rounded-full bg-yellow-500/20 text-yellow-400 ring-1 ring-yellow-500/30 flex items-center gap-1.5">
-                <Sparkles size={14} />
-                Featured
-              </span>
-            )}
-            
-            {caseStudy.date && (
-              <span className="flex items-center gap-1.5 text-sm text-zinc-500">
-                <Calendar size={14} />
-                {new Date(caseStudy.date).toLocaleDateString('en-US', {
-                  month: 'long',
-                  year: 'numeric',
-                })}
-              </span>
-            )}
-          </div>
-
-          {/* Title */}
-          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold mb-6 bg-gradient-to-r from-white via-white to-zinc-400 bg-clip-text text-transparent">
-            {caseStudy.title}
-          </h1>
-
-          {/* Client */}
-          {caseStudy.client && (
-            <div className="flex items-center gap-2 text-zinc-400 text-lg mb-4">
-              <Building2 size={18} />
-              {caseStudy.client}
-            </div>
-          )}
-
-          {/* Description */}
-          <p className="text-xl md:text-2xl text-zinc-400 mb-8 max-w-3xl leading-relaxed">
-            {caseStudy.description}
-          </p>
-
-          {/* Tags */}
-          {caseStudy.tags.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {caseStudy.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="px-4 py-2 text-sm bg-zinc-800/80 text-zinc-300 rounded-full border border-zinc-700/50 hover:border-zinc-600 transition-colors"
-                >
-                  {tag}
-                </span>
-              ))}
-            </div>
-          )}
-        </header>
-      </div>
-
-      {/* Cover image */}
-      {caseStudy.coverImage && (
-        <div className="max-w-6xl mx-auto px-6 mb-16">
-          <div className="relative rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl shadow-black/50 aspect-video">
-            <Image
-              src={caseStudy.coverImage}
-              alt={caseStudy.title}
-              fill
-              className="object-cover"
-            />
-            <div className="absolute inset-0 ring-1 ring-inset ring-white/10 rounded-2xl" />
-          </div>
-        </div>
-      )}
-
-      {/* PDF Viewer (if available) */}
-      {caseStudy.pdfUrl && (
-        <div className="max-w-5xl mx-auto px-6 mb-16">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-xl font-semibold flex items-center gap-2">
-              <FileText size={20} />
-              Case Study Document
-            </h2>
-            <a
-              href={caseStudy.pdfUrl}
-              download
-              className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors text-sm"
+    <AnimateIn distance={8} duration={0.22}>
+      <div className="min-h-screen bg-[#07070a] text-zinc-100 pb-24">
+        <div className="border-b border-white/[0.08]">
+          <div className="mx-auto max-w-5xl px-6 pt-10">
+            <Link
+              href="/case-studies"
+              className="group inline-flex items-center gap-2 font-mono text-xs text-zinc-400 transition-colors hover:text-white"
             >
-              <Download size={16} />
-              Download PDF
-            </a>
+              <ArrowLeft
+                className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5"
+                aria-hidden="true"
+              />
+              Back to Case Studies
+            </Link>
           </div>
-          <CaseStudyPdfViewer url={caseStudy.pdfUrl} title={caseStudy.title} />
+
+          <header className="mx-auto max-w-5xl px-6 py-10 md:py-14">
+            <div className="mb-5 flex flex-wrap items-center gap-3 font-mono text-xs text-zinc-400">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.1] bg-[#0c0d11] px-3 py-1 text-zinc-200">
+                <span style={{ color: 'var(--accent-primary)' }}>
+                  {TYPE_ICONS[caseStudy.type]}
+                </span>
+                {TYPE_LABELS[caseStudy.type]}
+              </span>
+
+              <span className="rounded-full border border-white/[0.08] bg-[#0c0d11] px-3 py-1 capitalize text-zinc-400">
+                {caseStudy.industry}
+              </span>
+
+              {caseStudy.featured && (
+                <span className="rounded-full border border-[var(--border-accent)] bg-[var(--surface-tint)] px-3 py-1 text-[var(--accent-secondary)]">
+                  Featured
+                </span>
+              )}
+
+              {caseStudy.date && (
+                <span className="inline-flex items-center gap-1.5 text-zinc-500">
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                  {new Date(caseStudy.date).toLocaleDateString('en-US', {
+                    month: 'long',
+                    year: 'numeric',
+                  })}
+                </span>
+              )}
+            </div>
+
+            <h1 className="font-display text-4xl font-semibold tracking-tight text-white md:text-5xl">
+              {caseStudy.title}
+            </h1>
+
+            {caseStudy.client && (
+              <div className="mt-4 inline-flex items-center gap-2 font-mono text-xs text-zinc-400">
+                <Building2 className="h-4 w-4 text-zinc-500" aria-hidden="true" />
+                <span>Client: {caseStudy.client}</span>
+              </div>
+            )}
+
+            <p className="mt-4 max-w-3xl text-lg leading-relaxed text-zinc-400">
+              {caseStudy.description}
+            </p>
+
+            {caseStudy.tags.length > 0 && (
+              <div className="mt-6 flex flex-wrap gap-2">
+                {caseStudy.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="rounded border border-white/[0.08] bg-[#0c0d11] px-3 py-1 font-mono text-xs text-zinc-300"
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </header>
         </div>
-      )}
 
-      {/* Content */}
-      <article className="max-w-4xl mx-auto px-6 pb-16">
-        {caseStudy.content && caseStudy.content.length > 0 ? (
-          <div className="prose prose-lg prose-invert prose-zinc max-w-none">
-            <NotionRenderer blocks={caseStudy.content} />
-          </div>
-        ) : !caseStudy.pdfUrl ? (
-          <div className="text-center py-16 px-8 rounded-2xl bg-zinc-900/50 border border-zinc-800">
-            <p className="text-zinc-500">This case study doesn&apos;t have additional content yet.</p>
-          </div>
-        ) : null}
-      </article>
-
-      {/* Related Case Studies */}
-      {relatedStudies.length > 0 && (
-        <section className="border-t border-zinc-800 bg-zinc-900/30">
-          <div className="max-w-5xl mx-auto px-6 py-16">
-            <h2 className="text-2xl font-bold text-white mb-8">More {TYPE_LABELS[caseStudy.type]} case studies</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {relatedStudies.map((related) => (
-                <Link
-                  key={related.id}
-                  href={`/case-studies/${related.slug}`}
-                  className="group block p-4 rounded-xl bg-zinc-900/50 border border-zinc-800 hover:border-zinc-700 transition-all hover:-translate-y-1"
-                >
-                  {related.coverImage && (
-                    <div className="aspect-video rounded-lg overflow-hidden mb-4 relative">
-                      <Image
-                        src={related.coverImage}
-                        alt={related.title}
-                        fill
-                        className="object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    </div>
-                  )}
-                  <h3 className="font-semibold text-white group-hover:text-purple-400 transition-colors mb-1">
-                    {related.title}
-                  </h3>
-                  <p className="text-sm text-zinc-500 line-clamp-2">
-                    {related.description}
-                  </p>
-                </Link>
-              ))}
+        {caseStudy.coverImage && (
+          <div className="mx-auto mt-10 max-w-5xl px-6">
+            <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0d11]">
+              <Image
+                src={caseStudy.coverImage}
+                alt={caseStudy.title}
+                fill
+                unoptimized
+                className="object-cover"
+              />
             </div>
           </div>
-        </section>
-      )}
+        )}
 
-      {/* Footer navigation */}
-      <footer className="border-t border-zinc-800">
-        <div className="max-w-5xl mx-auto px-6 py-8 flex justify-between items-center">
-          <Link
-            href="/case-studies"
-            className="inline-flex items-center gap-2 text-zinc-400 hover:text-white transition-colors group"
-          >
-            <ArrowLeft size={16} className="group-hover:-translate-x-1 transition-transform" />
-            All case studies
-          </Link>
-          <Link
-            href="/intake"
-            className="inline-flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-lg transition-colors"
-          >
-            Work with me
-            <ArrowRight size={16} />
-          </Link>
-        </div>
-      </footer>
-    </main>
-    </HeavyPageWrapper>
+        {caseStudy.pdfUrl && (
+          <div className="mx-auto mt-12 max-w-5xl px-6">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="inline-flex items-center gap-2 font-display text-lg font-semibold text-white">
+                <FileText className="h-4 w-4 text-zinc-400" aria-hidden="true" />
+                Case Study Document
+              </h2>
+              <a
+                href={caseStudy.pdfUrl}
+                download
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.1] bg-[#0c0d11] px-3.5 py-2 font-mono text-xs text-zinc-200 transition-colors hover:border-white/[0.2] hover:text-white"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Download PDF
+              </a>
+            </div>
+            <CaseStudyPdfViewer url={caseStudy.pdfUrl} title={caseStudy.title} />
+          </div>
+        )}
+
+        <article className="mx-auto max-w-4xl px-6 py-12">
+          {caseStudy.content && caseStudy.content.length > 0 ? (
+            <NotionRenderer blocks={caseStudy.content} />
+          ) : !caseStudy.pdfUrl ? (
+            <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-10 text-center">
+              <p className="font-mono text-xs uppercase tracking-wider text-zinc-500">
+                No extended content attached to this case study
+              </p>
+            </div>
+          ) : null}
+        </article>
+
+        {relatedStudies.length > 0 && (
+          <section className="border-t border-white/[0.08] bg-[#0c0d11]/40">
+            <div className="mx-auto max-w-5xl px-6 py-14">
+              <h2 className="mb-6 font-mono text-xs uppercase tracking-wider text-zinc-400">
+                Related {TYPE_LABELS[caseStudy.type]} Studies
+              </h2>
+              <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+                {relatedStudies.map((related) => (
+                  <Link
+                    key={related.id}
+                    href={`/case-studies/${related.slug}`}
+                    className="group block rounded-xl border border-white/[0.08] bg-[#0c0d11] p-4 transition-colors hover:border-[var(--border-accent)]"
+                  >
+                    {related.coverImage && (
+                      <div className="relative mb-3 aspect-video overflow-hidden rounded-lg border border-white/[0.06]">
+                        <Image
+                          src={related.coverImage}
+                          alt={related.title}
+                          fill
+                          unoptimized
+                          className="object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        />
+                      </div>
+                    )}
+                    <h3 className="font-display font-semibold text-white transition-colors group-hover:text-[var(--accent-secondary)]">
+                      {related.title}
+                    </h3>
+                    <p className="mt-1 line-clamp-2 text-xs text-zinc-500">
+                      {related.description}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        <footer className="border-t border-white/[0.08]">
+          <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-8">
+            <Link
+              href="/case-studies"
+              className="group inline-flex items-center gap-2 font-mono text-xs text-zinc-400 transition-colors hover:text-white"
+            >
+              <ArrowLeft
+                className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5"
+                aria-hidden="true"
+              />
+              All case studies
+            </Link>
+            <Link
+              href="/intake"
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium text-[#07070a] transition-opacity hover:opacity-90"
+              style={{ backgroundColor: 'var(--accent-primary)' }}
+            >
+              Work with me
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+        </footer>
+      </div>
+    </AnimateIn>
   );
 }

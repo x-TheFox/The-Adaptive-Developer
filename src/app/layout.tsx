@@ -1,55 +1,59 @@
-import type { Metadata, Viewport } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
-import "./globals.css";
+import type { Metadata, Viewport } from 'next';
+import { Geist, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import './globals.css';
 
-import { NextSSRPlugin } from "@uploadthing/react/next-ssr-plugin";
-import { extractRouterConfig } from "uploadthing/server";
-import { ourFileRouter } from "@/app/api/uploadthing/core";
-import { Analytics } from "@vercel/analytics/next";
-import { SpeedInsights } from "@vercel/speed-insights/next";
+import { NextSSRPlugin } from '@uploadthing/react/next-ssr-plugin';
+import { extractRouterConfig } from 'uploadthing/server';
+import { ourFileRouter } from '@/app/api/uploadthing/core';
+import { Analytics } from '@vercel/analytics/next';
+import { SpeedInsights } from '@vercel/speed-insights/next';
 
-import { PersonaProvider } from "@/hooks/usePersona";
-import { ConsentBanner } from "@/components/tracking/ConsentBanner";
-import { BehaviorTracker } from "@/components/tracking/BehaviorTracker";
-import { Observer } from "@/components/ui/Observer";
-import { MobilePrompt } from "@/components/ui/MobilePrompt";
-import { ChatWidget } from "@/components/chat/ChatWidget";
-import { DevTools } from "@/components/ui/DevTools";
-import { CustomCursor } from "@/components/ui/CustomCursor";
-import { SmoothScroll } from "@/components/ui/SmoothScroll";
+import { QueryProvider } from '@/components/providers/QueryProvider';
+import { PersonaProvider } from '@/hooks/usePersona';
+import { ExperienceShell } from '@/components/navigation/ExperienceShell';
 
-const inter = Inter({
-  variable: "--font-inter",
-  subsets: ["latin"],
+const spaceGrotesk = Space_Grotesk({
+  subsets: ['latin'],
+  variable: '--font-space-grotesk',
+  display: 'swap',
+});
+
+const geist = Geist({
+  subsets: ['latin'],
+  variable: '--font-geist-sans',
+  display: 'swap',
 });
 
 const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
+  subsets: ['latin'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: "The Adaptive Developer | AI-Augmented Portfolio",
+  title: 'Sam Adrian | Adaptive Systems & Full-Stack Engineering',
   description:
-    "A highly adaptive, AI-augmented portfolio that learns from your behavior and personalizes your experience.",
+    'Editorial-technical portfolio adapting layout, WebGL shaders, and scroll physics to each visitor perspective.',
   keywords: [
-    "developer",
-    "portfolio",
-    "AI",
-    "adaptive",
-    "full-stack",
-    "software engineer",
+    'Sam Adrian',
+    'full-stack engineer',
+    'systems architecture',
+    'AI engineering',
+    'Next.js',
+    'WebGL',
   ],
-  authors: [{ name: "The Adaptive Developer" }],
+  authors: [{ name: 'Sam Adrian' }],
   openGraph: {
-    title: "The Adaptive Developer",
-    description: "An AI-augmented portfolio that adapts to you",
-    type: "website",
+    title: 'Sam Adrian | Adaptive Portfolio',
+    description:
+      'Systems engineering, applied AI, and interactive WebGL architecture.',
+    type: 'website',
   },
   twitter: {
-    card: "summary_large_image",
-    title: "The Adaptive Developer",
-    description: "An AI-augmented portfolio that adapts to you",
+    card: 'summary_large_image',
+    title: 'Sam Adrian | Adaptive Portfolio',
+    description:
+      'Systems engineering, applied AI, and interactive WebGL architecture.',
   },
   robots: {
     index: true,
@@ -63,12 +67,9 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  width: "device-width",
+  width: 'device-width',
   initialScale: 1,
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
-  ],
+  themeColor: '#07070a',
 };
 
 export default function RootLayout({
@@ -76,9 +77,15 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const CHAT_ENABLED = process.env.NEXT_PUBLIC_CHAT_ENABLED === 'true';
+  const chatEnabled = process.env.NEXT_PUBLIC_CHAT_ENABLED === 'true';
+
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      lang="en"
+      data-persona="curious"
+      className="dark"
+      suppressHydrationWarning
+    >
       <head>
         <link
           rel="stylesheet"
@@ -87,30 +94,14 @@ export default function RootLayout({
         />
       </head>
       <body
-        className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased bg-zinc-950 text-zinc-100`}
+        className={`${spaceGrotesk.variable} ${geist.variable} ${jetbrainsMono.variable} min-h-screen bg-[#07070a] font-sans text-[#f4f4f6] antialiased`}
       >
         <NextSSRPlugin routerConfig={extractRouterConfig(ourFileRouter)} />
-        <PersonaProvider>
-          {/* <SmoothScroll> Disabled: Lenis interferes with scroll reveal even with custom hook */}
-            <CustomCursor />
-
-            <ConsentBanner />
-
-            <BehaviorTracker />
-
-            <main className="min-h-screen relative">
-              {children}
-            </main>
-
-            <Observer />
-
-            <MobilePrompt />
-
-            {CHAT_ENABLED && <ChatWidget />}
-
-            <DevTools />
-          {/* </SmoothScroll> */}
-        </PersonaProvider>
+        <QueryProvider>
+          <PersonaProvider>
+            <ExperienceShell chatEnabled={chatEnabled}>{children}</ExperienceShell>
+          </PersonaProvider>
+        </QueryProvider>
         <SpeedInsights />
         <Analytics />
       </body>

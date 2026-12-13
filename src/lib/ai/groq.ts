@@ -1,62 +1,33 @@
-import OpenAI from 'openai';
+import { createGroq, type GroqProvider } from '@ai-sdk/groq';
+import type { LanguageModel } from 'ai';
 
-// Groq client - optimized for speed (chatbot, quick responses)
-export const groq = new OpenAI({
-  apiKey: process.env.GROQ_API_KEY,
-  baseURL: 'https://api.groq.com/openai/v1',
-});
-
-// Available Groq models
+// Active Groq models via @ai-sdk/groq
 export const GROQ_MODELS = {
-  // Fast - best for chatbot
-  FAST: 'openai/gpt-oss-20b',
-  // Balanced - good for most tasks
-  BALANCED: 'openai/gpt-oss-120b',
-  // Quality - best reasoning
-  QUALITY: 'qwen/qwen3.8-27b',
+  FAST: 'llama-3.1-8b-instant',
+  BALANCED: 'llama-3.3-70b-versatile',
+  QUALITY: 'llama-3.3-70b-versatile',
 } as const;
 
-// Default model for chatbot (fastest)
-export const DEFAULT_GROQ_MODEL = GROQ_MODELS.QUALITY;
+export type GroqModelId = (typeof GROQ_MODELS)[keyof typeof GROQ_MODELS] | (string & {});
 
-// Check if Groq is configured
+export const DEFAULT_GROQ_MODEL: GroqModelId = GROQ_MODELS.BALANCED;
+
+let cachedGroqProvider: GroqProvider | null = null;
+let cachedGroqKey: string | undefined;
+
 export function isGroqConfigured(): boolean {
-  return !!process.env.GROQ_API_KEY;
+  return Boolean(process.env.GROQ_API_KEY);
 }
 
-// Generate completion with Groq
-export async function generateGroqCompletion(
-  messages: OpenAI.Chat.ChatCompletionMessageParam[],
-  options?: {
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
+export function getGroqProvider(): GroqProvider {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!cachedGroqProvider || cachedGroqKey !== apiKey) {
+    cachedGroqProvider = createGroq({ apiKey });
+    cachedGroqKey = apiKey;
   }
-) {
-  const response = await groq.chat.completions.create({
-    model: options?.model ?? DEFAULT_GROQ_MODEL,
-    messages,
-    temperature: options?.temperature ?? 0.7,
-    max_tokens: options?.maxTokens ?? 1024,
-  });
-  
-  return response.choices[0]?.message?.content ?? '';
+  return cachedGroqProvider;
 }
 
-// Stream completion with Groq
-export async function streamGroqCompletion(
-  messages: OpenAI.Chat.ChatCompletionMessageParam[],
-  options?: {
-    model?: string;
-    temperature?: number;
-    maxTokens?: number;
-  }
-) {
-  return groq.chat.completions.create({
-    model: options?.model ?? DEFAULT_GROQ_MODEL,
-    messages,
-    temperature: options?.temperature ?? 0.7,
-    max_tokens: options?.maxTokens ?? 1024,
-    stream: true,
-  });
+export function getGroqModel(modelId: GroqModelId = DEFAULT_GROQ_MODEL): LanguageModel {
+  return getGroqProvider()(modelId);
 }

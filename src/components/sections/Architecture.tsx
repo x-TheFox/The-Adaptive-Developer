@@ -1,409 +1,217 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { cn } from '@/lib/utils';
-import { PersonaType } from '@/types/persona';
-import { usePersona } from '@/hooks/usePersona';
-import { ArchitectureDoc } from '@/lib/notion/architecture';
-import { 
-  Layers, 
-  Server, 
-  Database, 
-  Code2, 
-  GitBranch,
-  ExternalLink,
-  ChevronRight,
-  Box,
-  Network,
-  Workflow
-} from 'lucide-react';
+import { useState } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
+import { ArrowRight, Code2, Database, ExternalLink, Network, Server, Workflow } from 'lucide-react';
+import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
+import type { ArchitectureDoc } from '@/lib/notion/architecture';
+import { usePersona } from '@/hooks/usePersona';
+import { ArchitectureFlythrough } from '@/components/webgl/ArchitectureFlythrough';
+import { playFoley } from '@/lib/audio/foley';
+import { cn } from '@/lib/utils';
 
 interface ArchitectureProps {
   docs?: ArchitectureDoc[];
   className?: string;
 }
 
-// Persona-specific architecture presentation
-const PERSONA_CONFIG: Record<PersonaType, {
-  title: string;
-  subtitle: string;
-  showTechStack: boolean;
-  cardStyle: 'detailed' | 'minimal' | 'visual';
-  maxItems: number;
-}> = {
+const PERSONA_ARCH_COPY: Record<
+  PersonaType,
+  { title: string; subtitle: string; maxItems: number }
+> = {
   recruiter: {
     title: 'System Architecture',
-    subtitle: 'Technical infrastructure and design expertise',
-    showTechStack: true,
-    cardStyle: 'detailed',
-    maxItems: 3,
+    subtitle: 'Infrastructure blueprints and production architecture patterns.',
+    maxItems: 4,
   },
   engineer: {
-    title: 'Architecture & Design',
-    subtitle: 'System designs, API contracts, and infrastructure patterns',
-    showTechStack: true,
-    cardStyle: 'detailed',
+    title: 'Architecture & Contracts',
+    subtitle: 'System topologies, API designs, data models, and trade-off notes.',
     maxItems: 6,
   },
   designer: {
     title: 'Technical Foundation',
-    subtitle: 'The systems powering design implementations',
-    showTechStack: false,
-    cardStyle: 'visual',
-    maxItems: 3,
+    subtitle: 'Underlying systems powering expressive frontend experiences.',
+    maxItems: 4,
   },
   cto: {
     title: 'Architecture Portfolio',
-    subtitle: 'Scalable systems, infrastructure decisions, and technical strategy',
-    showTechStack: true,
-    cardStyle: 'detailed',
+    subtitle: 'Scalable distributed designs, infrastructure boundaries, and technical strategy.',
     maxItems: 6,
   },
   gamer: {
-    title: 'Game Architecture',
-    subtitle: 'How the magic happens behind the scenes',
-    showTechStack: false,
-    cardStyle: 'visual',
+    title: 'Engine & Pipeline Notes',
+    subtitle: 'Real-time data flows, shader graphs, and runtime constraints.',
     maxItems: 4,
   },
   curious: {
     title: 'Architecture',
-    subtitle: 'How things are built',
-    showTechStack: false,
-    cardStyle: 'minimal',
+    subtitle: 'Interactive topology of how these systems are structured.',
     maxItems: 4,
   },
 };
 
 const TYPE_ICONS: Record<ArchitectureDoc['type'], React.ReactNode> = {
-  'system-design': <Network size={16} />,
-  'infrastructure': <Server size={16} />,
-  'api-design': <Code2 size={16} />,
-  'data-model': <Database size={16} />,
-  'methodology': <Workflow size={16} />,
+  'system-design': <Network className="h-3.5 w-3.5" aria-hidden="true" />,
+  infrastructure: <Server className="h-3.5 w-3.5" aria-hidden="true" />,
+  'api-design': <Code2 className="h-3.5 w-3.5" aria-hidden="true" />,
+  'data-model': <Database className="h-3.5 w-3.5" aria-hidden="true" />,
+  methodology: <Workflow className="h-3.5 w-3.5" aria-hidden="true" />,
 };
 
 const TYPE_LABELS: Record<ArchitectureDoc['type'], string> = {
   'system-design': 'System Design',
-  'infrastructure': 'Infrastructure',
+  infrastructure: 'Infrastructure',
   'api-design': 'API Design',
   'data-model': 'Data Model',
-  'methodology': 'Methodology',
+  methodology: 'Methodology',
 };
 
-const TYPE_COLORS: Record<ArchitectureDoc['type'], string> = {
-  'system-design': 'bg-blue-500/20 text-blue-400',
-  'infrastructure': 'bg-orange-500/20 text-orange-400',
-  'api-design': 'bg-green-500/20 text-green-400',
-  'data-model': 'bg-purple-500/20 text-purple-400',
-  'methodology': 'bg-cyan-500/20 text-cyan-400',
-};
-
-// Demo architecture docs
-const DEFAULT_DOCS: ArchitectureDoc[] = [
-  {
-    id: '1',
-    slug: 'microservices-architecture',
-    title: 'Microservices Event-Driven Architecture',
-    description: 'Scalable microservices with event sourcing and CQRS patterns',
-    type: 'system-design',
-    featured: true,
-    techStack: ['Kubernetes', 'Kafka', 'PostgreSQL', 'Redis'],
-    createdAt: '2024-01-01',
-    updatedAt: '2024-06-01',
-  },
-  {
-    id: '2',
-    slug: 'real-time-api',
-    title: 'Real-time API Gateway',
-    description: 'WebSocket-based API gateway with GraphQL subscriptions',
-    type: 'api-design',
-    featured: true,
-    techStack: ['GraphQL', 'WebSockets', 'Node.js', 'Redis'],
-    createdAt: '2024-02-01',
-    updatedAt: '2024-07-01',
-  },
-];
-
-export function Architecture({ docs = DEFAULT_DOCS, className }: ArchitectureProps) {
+export function Architecture({ docs = [], className }: ArchitectureProps) {
   const { persona, isAdapting } = usePersona();
-  const config = PERSONA_CONFIG[persona];
+  const [selectedSlug, setSelectedSlug] = useState<string | undefined>(undefined);
 
-  // Limit displayed docs
-  const displayedDocs = docs.slice(0, config.maxItems);
+  const personaConfig = PERSONA_CONFIGS[persona];
+  const copy = PERSONA_ARCH_COPY[persona];
+  const displayedDocs = docs.slice(0, copy.maxItems);
+  const activeSlug =
+    selectedSlug && displayedDocs.some((d) => d.slug === selectedSlug)
+      ? selectedSlug
+      : displayedDocs[0]?.slug;
 
   return (
     <section
       id="architecture"
       data-section="architecture"
-      className={cn('py-24 px-6 bg-zinc-900/30', className)}
+      className={cn(
+        'relative border-b border-white/[0.08] py-24 px-6',
+        isAdapting && 'opacity-75 transition-opacity duration-200',
+        className
+      )}
     >
-      <div className="max-w-6xl mx-auto">
-        {/* Section header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.5 }}
-          className="mb-12"
-        >
-          <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-            {config.title}
-          </h2>
-          <p className="text-zinc-400 text-lg">
-            {config.subtitle}
-          </p>
-        </motion.div>
+      <div className="mx-auto max-w-6xl">
+        <div className="mb-10 flex flex-col justify-between gap-4 border-b border-white/[0.06] pb-8 sm:flex-row sm:items-end">
+          <div>
+            <div className="mb-2 font-mono text-xs uppercase tracking-wider text-zinc-500">
+              Topology Flythrough
+            </div>
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-white md:text-4xl">
+              {copy.title}
+            </h2>
+            <p className="mt-2 max-w-2xl text-base text-zinc-400">{copy.subtitle}</p>
+          </div>
 
-        {/* Architecture Grid */}
-        <div className={cn(
-          'grid gap-6',
-          config.cardStyle === 'visual' 
-            ? 'grid-cols-1 md:grid-cols-2' 
-            : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'
-        )}>
-          {displayedDocs.map((doc, index) => (
-            <ArchitectureCard
-              key={doc.id}
-              doc={doc}
-              config={config}
-              index={index}
-              isAdapting={isAdapting}
-            />
-          ))}
-        </div>
-
-        {/* View All Link */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          viewport={{ once: true }}
-          className="mt-12 text-center"
-        >
           <Link
             href="/architecture"
-            className="inline-flex items-center gap-2 px-6 py-3 bg-zinc-800 hover:bg-zinc-700 rounded-lg transition-colors text-white"
+            onClick={() => playFoley('click')}
+            className="inline-flex items-center gap-2 font-mono text-xs text-zinc-300 transition-colors hover:text-white shrink-0"
           >
-            View All Architecture
-            <ChevronRight size={18} />
+            <span>All docs ({docs.length})</span>
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
-        </motion.div>
-      </div>
-    </section>
-  );
-}
+        </div>
 
-// Individual Architecture Card
-interface CardProps {
-  doc: ArchitectureDoc;
-  config: typeof PERSONA_CONFIG[PersonaType];
-  index: number;
-  isAdapting: boolean;
-}
+        {/* 3D Topology Flythrough */}
+        <ArchitectureFlythrough
+          docs={displayedDocs}
+          activeSlug={activeSlug}
+          persona={persona}
+          accentColor={personaConfig.tokens.accentPrimary}
+          onSelectDoc={(slug) => setSelectedSlug(slug)}
+          className="mb-8 border-white/[0.08] bg-[#0c0d11]"
+        />
 
-function ArchitectureCard({ doc, config, index, isAdapting }: CardProps) {
-  const cardVariants = {
-    hidden: { opacity: 0, y: 20 },
-    visible: (i: number) => ({
-      opacity: 1,
-      y: 0,
-      transition: {
-        delay: i * 0.1,
-        duration: 0.5,
-      },
-    }),
-  };
-
-  if (config.cardStyle === 'visual') {
-    return (
-      <motion.div
-        custom={index}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={cardVariants}
-        className={cn(
-          'group relative overflow-hidden rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-all',
-          isAdapting && 'opacity-50'
-        )}
-      >
-        {/* Cover Image or Gradient */}
-        {doc.coverImage ? (
-          <div className="aspect-video relative overflow-hidden">
-            <Image
-              src={doc.coverImage}
-              alt={doc.title}
-              fill
-              className="object-cover transition-transform group-hover:scale-105"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-zinc-900 to-transparent" />
+        {displayedDocs.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-10 text-center">
+            <p className="font-mono text-xs uppercase tracking-wider text-zinc-500">
+              No architecture documents published yet
+            </p>
           </div>
         ) : (
-          <div className="aspect-video relative bg-gradient-to-br from-zinc-800 to-zinc-900 flex items-center justify-center">
-            <Box size={48} className="text-zinc-700" />
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {displayedDocs.map((doc) => {
+              const isSelected = doc.slug === activeSlug;
+              return (
+                <article
+                  key={doc.id}
+                  onMouseEnter={() => setSelectedSlug(doc.slug)}
+                  className={cn(
+                    'flex flex-col rounded-xl border bg-[#0c0d11] p-5 transition-colors',
+                    isSelected
+                      ? 'border-[var(--border-accent)]'
+                      : 'border-white/[0.08] hover:border-white/[0.18]'
+                  )}
+                >
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-400">
+                      <span style={{ color: personaConfig.tokens.accentPrimary }}>
+                        {TYPE_ICONS[doc.type]}
+                      </span>
+                      {TYPE_LABELS[doc.type]}
+                    </span>
+                    {doc.featured && (
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                        Featured
+                      </span>
+                    )}
+                  </div>
+
+                  <h3 className="font-display text-lg font-semibold text-white">
+                    <Link
+                      href={`/architecture/${doc.slug}`}
+                      onClick={() => playFoley('click')}
+                      className="hover:text-[var(--accent-secondary)] transition-colors"
+                    >
+                      {doc.title}
+                    </Link>
+                  </h3>
+
+                  <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
+                    {doc.description}
+                  </p>
+
+                  {doc.techStack.length > 0 && (
+                    <div className="mt-4 flex flex-wrap gap-1.5">
+                      {doc.techStack.slice(0, 4).map((tech) => (
+                        <span
+                          key={tech}
+                          className="rounded border border-white/[0.08] bg-[#12141b] px-2 py-0.5 font-mono text-[11px] text-zinc-300"
+                        >
+                          {tech}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="mt-auto flex items-center justify-between border-t border-white/[0.06] pt-4 mt-5">
+                    <Link
+                      href={`/architecture/${doc.slug}`}
+                      onClick={() => playFoley('click')}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-white"
+                    >
+                      <span>Read spec</span>
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Link>
+
+                    {doc.diagramUrl && (
+                      <a
+                        href={doc.diagramUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500 transition-colors hover:text-zinc-200"
+                      >
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        <span>Diagram</span>
+                      </a>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
           </div>
-        )}
-        
-        <div className="p-6">
-          {/* Type Badge */}
-          <div className="flex items-center gap-2 mb-3">
-            <span className={cn(
-              'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs',
-              TYPE_COLORS[doc.type]
-            )}>
-              {TYPE_ICONS[doc.type]}
-              {TYPE_LABELS[doc.type]}
-            </span>
-          </div>
-
-          <h3 className="text-xl font-semibold text-white mb-2 group-hover:text-cyan-400 transition-colors">
-            {doc.title}
-          </h3>
-
-          <p className="text-zinc-400 text-sm mb-4 line-clamp-2">
-            {doc.description}
-          </p>
-
-          {/* Actions */}
-          <div className="flex items-center gap-3">
-            <Link
-              href={`/architecture/${doc.slug}`}
-              className="inline-flex items-center gap-1.5 text-sm text-cyan-400 hover:text-cyan-300 transition-colors"
-            >
-              Explore
-              <ChevronRight size={14} />
-            </Link>
-            {doc.diagramUrl && (
-              <a
-                href={doc.diagramUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition-colors"
-              >
-                <ExternalLink size={14} />
-                View Diagram
-              </a>
-            )}
-          </div>
-        </div>
-      </motion.div>
-    );
-  }
-
-  if (config.cardStyle === 'minimal') {
-    return (
-      <motion.div
-        custom={index}
-        initial="hidden"
-        whileInView="visible"
-        viewport={{ once: true }}
-        variants={cardVariants}
-        className={cn(
-          'group p-5 rounded-lg bg-zinc-900/50 border border-zinc-800 hover:border-zinc-700 transition-all',
-          isAdapting && 'opacity-50'
-        )}
-      >
-        <div className="flex items-start justify-between mb-3">
-          <span className={cn(
-            'inline-flex items-center gap-1.5 text-xs',
-            TYPE_COLORS[doc.type].replace('bg-', 'text-').split(' ')[1]
-          )}>
-            {TYPE_ICONS[doc.type]}
-            {TYPE_LABELS[doc.type]}
-          </span>
-        </div>
-
-        <h3 className="text-lg font-medium text-white mb-2 group-hover:text-cyan-400 transition-colors">
-          {doc.title}
-        </h3>
-
-        <p className="text-zinc-500 text-sm mb-4 line-clamp-2">
-          {doc.description}
-        </p>
-
-        <Link
-          href={`/architecture/${doc.slug}`}
-          className="text-sm text-cyan-400 hover:text-cyan-300 transition-colors"
-        >
-          Learn more →
-        </Link>
-      </motion.div>
-    );
-  }
-
-  // Detailed card style (default)
-  return (
-    <motion.div
-      custom={index}
-      initial="hidden"
-      whileInView="visible"
-      viewport={{ once: true }}
-      variants={cardVariants}
-      className={cn(
-        'group p-6 rounded-xl bg-zinc-900 border border-zinc-800 hover:border-zinc-700 transition-all',
-        isAdapting && 'opacity-50'
-      )}
-    >
-      {/* Header */}
-      <div className="flex items-start justify-between mb-4">
-        <span className={cn(
-          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs',
-          TYPE_COLORS[doc.type]
-        )}>
-          {TYPE_ICONS[doc.type]}
-          {TYPE_LABELS[doc.type]}
-        </span>
-        {doc.featured && (
-          <span className="text-amber-500 text-xs font-medium">Featured</span>
         )}
       </div>
-
-      <h3 className="text-xl font-semibold text-white mb-2 group-hover:text-cyan-400 transition-colors">
-        {doc.title}
-      </h3>
-
-      <p className="text-zinc-400 text-sm mb-4 line-clamp-3">
-        {doc.description}
-      </p>
-
-      {/* Tech Stack */}
-      {config.showTechStack && doc.techStack.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-4">
-          {doc.techStack.slice(0, 4).map(tech => (
-            <span key={tech} className="text-xs text-zinc-500 bg-zinc-800 px-2 py-1 rounded">
-              {tech}
-            </span>
-          ))}
-          {doc.techStack.length > 4 && (
-            <span className="text-xs text-zinc-600">+{doc.techStack.length - 4}</span>
-          )}
-        </div>
-      )}
-
-      {/* Actions */}
-      <div className="flex items-center gap-4 pt-4 border-t border-zinc-800">
-        <Link
-          href={`/architecture/${doc.slug}`}
-          className="inline-flex items-center gap-1.5 text-sm text-cyan-400 hover:text-cyan-300 transition-colors"
-        >
-          View Details
-          <ExternalLink size={14} />
-        </Link>
-        {doc.diagramUrl && (
-          <a
-            href={doc.diagramUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white transition-colors"
-          >
-            <Layers size={14} />
-            Diagram
-          </a>
-        )}
-      </div>
-    </motion.div>
+    </section>
   );
 }
 
