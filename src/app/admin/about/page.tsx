@@ -1,8 +1,46 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Save, Loader2, Info, Plus, Trash2, Calendar, Rocket, Smile } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  Award,
+  Book,
+  Briefcase,
+  Calendar,
+  CheckCircle,
+  Clock,
+  Code2,
+  Database,
+  Layers,
+  Lightbulb,
+  Loader2,
+  Plus,
+  Rocket,
+  Save,
+  Server,
+  Smile,
+  Star,
+  Target,
+  Terminal,
+  Trash2,
+  TrendingUp,
+  Trophy,
+  Users,
+  Zap,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { adminFetch, toNullableString } from '../_components/admin-api';
+import {
+  MarkdownField,
+  StudioBanner,
+  StudioCard,
+  StudioLoading,
+  StudioPageHeader,
+  studioInputClass,
+  studioLabelClass,
+  studioMonoHintClass,
+  studioPrimaryBtnClass,
+  studioSecondaryBtnClass,
+} from '../_components/studio-ui';
 
 interface Highlight {
   label: string;
@@ -10,7 +48,7 @@ interface Highlight {
   icon: string;
 }
 
-interface AboutSection {
+interface AboutSectionRecord {
   id: string;
   title: string | null;
   content: string | null;
@@ -19,289 +57,360 @@ interface AboutSection {
 }
 
 const ICON_OPTIONS = [
-  { value: 'calendar', label: 'Calendar', icon: Calendar },
+  { value: 'layers', label: 'Layers', icon: Layers },
+  { value: 'server', label: 'Server', icon: Server },
+  { value: 'code', label: 'Code', icon: Code2 },
+  { value: 'terminal', label: 'Terminal', icon: Terminal },
+  { value: 'database', label: 'Database', icon: Database },
   { value: 'rocket', label: 'Rocket', icon: Rocket },
+  { value: 'calendar', label: 'Calendar', icon: Calendar },
+  { value: 'clock', label: 'Clock', icon: Clock },
+  { value: 'trophy', label: 'Trophy', icon: Trophy },
+  { value: 'award', label: 'Award', icon: Award },
+  { value: 'star', label: 'Star', icon: Star },
+  { value: 'target', label: 'Target', icon: Target },
+  { value: 'trending-up', label: 'Trending Up', icon: TrendingUp },
+  { value: 'check', label: 'Check', icon: CheckCircle },
+  { value: 'briefcase', label: 'Briefcase', icon: Briefcase },
+  { value: 'users', label: 'Users', icon: Users },
+  { value: 'lightbulb', label: 'Lightbulb', icon: Lightbulb },
+  { value: 'book', label: 'Book', icon: Book },
+  { value: 'zap', label: 'Zap', icon: Zap },
   { value: 'smile', label: 'Smile', icon: Smile },
 ];
 
-export default function AboutPage() {
-  const [about, setAbout] = useState<AboutSection | null>(null);
+export default function AboutAdminPage() {
+  const [about, setAbout] = useState<AboutSectionRecord | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
-    fetchAbout();
+    let active = true;
+    adminFetch<AboutSectionRecord>('/api/cms/about').then((res) => {
+      if (!active) return;
+      if (res.ok && res.data) {
+        setAbout({
+          ...res.data,
+          highlights: Array.isArray(res.data.highlights) ? res.data.highlights : [],
+          showTimeline: Boolean(res.data.showTimeline),
+        });
+      } else if (res.status !== 401) {
+        setBanner({ type: 'error', text: res.error || 'Failed to load About section.' });
+      }
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const fetchAbout = async () => {
-    try {
-      const response = await fetch('/api/cms/about');
-      const data = await response.json();
-      if (data.success) {
-        setAbout({
-          ...data.data,
-          highlights: data.data.highlights || [],
-        });
-      }
-    } catch (error) {
-      console.error('Failed to fetch about section:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleSave = async () => {
-    if (!about) return;
-    
-    setIsSaving(true);
-    setMessage(null);
-
-    try {
-      const response = await fetch('/api/cms/about', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(about),
-      });
-
-      const data = await response.json();
-
-      if (data.success) {
-        setMessage({ type: 'success', text: 'About section saved successfully!' });
-        setAbout({
-          ...data.data,
-          highlights: data.data.highlights || [],
-        });
-      } else {
-        setMessage({ type: 'error', text: data.error || 'Failed to save about section' });
-      }
-    } catch (error) {
-      setMessage({ type: 'error', text: 'An error occurred while saving' });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const updateField = (field: keyof AboutSection, value: unknown) => {
-    if (!about) return;
-    setAbout({ ...about, [field]: value });
+  const updateField = <K extends keyof AboutSectionRecord>(
+    field: K,
+    value: AboutSectionRecord[K]
+  ) => {
+    setAbout((prev) => (prev ? { ...prev, [field]: value } : prev));
   };
 
   const addHighlight = () => {
-    if (!about) return;
-    setAbout({
-      ...about,
-      highlights: [...about.highlights, { label: '', value: '', icon: 'rocket' }],
-    });
+    setAbout((prev) =>
+      prev
+        ? {
+            ...prev,
+            highlights: [...prev.highlights, { label: '', value: '', icon: 'rocket' }],
+          }
+        : prev
+    );
   };
 
   const updateHighlight = (index: number, field: keyof Highlight, value: string) => {
-    if (!about) return;
-    const newHighlights = [...about.highlights];
-    newHighlights[index] = { ...newHighlights[index], [field]: value };
-    setAbout({ ...about, highlights: newHighlights });
-  };
-
-  const removeHighlight = (index: number) => {
-    if (!about) return;
-    setAbout({
-      ...about,
-      highlights: about.highlights.filter((_, i) => i !== index),
+    setAbout((prev) => {
+      if (!prev) return prev;
+      const next = [...prev.highlights];
+      next[index] = { ...next[index], [field]: value };
+      return { ...prev, highlights: next };
     });
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-8 h-8 animate-spin text-zinc-400" />
-      </div>
+  const removeHighlight = (index: number) => {
+    setAbout((prev) =>
+      prev
+        ? {
+            ...prev,
+            highlights: prev.highlights.filter((_, i) => i !== index),
+          }
+        : prev
     );
-  }
+  };
+
+  const handleSave = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!about) return;
+
+    const cleanedHighlights = about.highlights
+      .map((h) => ({
+        label: h.label.trim(),
+        value: h.value.trim(),
+        icon: h.icon || 'rocket',
+      }))
+      .filter((h) => h.label.length > 0 || h.value.length > 0);
+
+    const incomplete = cleanedHighlights.find((h) => !h.label || !h.value);
+    if (incomplete) {
+      setBanner({
+        type: 'error',
+        text: 'Each highlight needs both a value and a label (or remove empty rows).',
+      });
+      return;
+    }
+
+    setIsSaving(true);
+    setBanner(null);
+
+    const res = await adminFetch<AboutSectionRecord>('/api/cms/about', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: toNullableString(about.title),
+        content: toNullableString(about.content),
+        highlights: cleanedHighlights,
+        showTimeline: Boolean(about.showTimeline),
+      }),
+    });
+
+    if (res.ok && res.data) {
+      setAbout({
+        ...res.data,
+        highlights: Array.isArray(res.data.highlights) ? res.data.highlights : [],
+        showTimeline: Boolean(res.data.showTimeline),
+      });
+      setBanner({ type: 'success', text: 'About section saved successfully.' });
+    } else if (res.status !== 401) {
+      setBanner({ type: 'error', text: res.error || 'Failed to save About section.' });
+    }
+    setIsSaving(false);
+  };
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-white">About Section</h1>
-          <p className="text-zinc-500 mt-1">Edit the About Me section on the main page</p>
-        </div>
-        <button
-          onClick={handleSave}
-          disabled={isSaving}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
-        >
-          {isSaving ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <Save className="w-4 h-4" />
-          )}
-          Save Changes
-        </button>
-      </div>
-
-      {/* Message */}
-      {message && (
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`p-4 rounded-lg ${
-            message.type === 'success' 
-              ? 'bg-green-500/10 border border-green-500/20 text-green-400'
-              : 'bg-red-500/10 border border-red-500/20 text-red-400'
-          }`}
-        >
-          {message.text}
-        </motion.div>
-      )}
-
-      {/* Title */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-        <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-          <Info className="w-5 h-5" />
-          Section Title
-        </h3>
-        
-        <input
-          type="text"
-          value={about?.title || ''}
-          onChange={(e) => updateField('title', e.target.value)}
-          placeholder="About Me"
-          className="w-full px-4 py-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500 transition-colors"
-        />
-      </div>
-
-      {/* Content */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-        <h3 className="text-lg font-semibold text-white mb-4">Content</h3>
-        <p className="text-sm text-zinc-500 mb-4">
-          Write about yourself. Use double line breaks for paragraphs.
-        </p>
-        
-        <textarea
-          value={about?.content || ''}
-          onChange={(e) => updateField('content', e.target.value)}
-          placeholder="I'm a full-stack developer passionate about building products..."
-          rows={8}
-          className="w-full px-4 py-3 rounded-lg bg-zinc-800 border border-zinc-700 text-white placeholder-zinc-500 focus:outline-none focus:border-blue-500 transition-colors resize-none font-mono text-sm"
-        />
-      </div>
-
-      {/* Highlights */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h3 className="text-lg font-semibold text-white">Highlights</h3>
-            <p className="text-sm text-zinc-500 mt-1">
-              Add key statistics or achievements to display
-            </p>
-          </div>
+    <div className="space-y-6">
+      <StudioPageHeader
+        telemetry="NARRATIVE // /api/cms/about"
+        title="About Section"
+        description="Edit the homepage narrative, Markdown bio copy, stat highlights, and timeline display flag."
+        actions={
           <button
-            onClick={addHighlight}
-            className="flex items-center gap-2 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors"
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={isSaving || isLoading || !about}
+            className={studioPrimaryBtnClass}
           >
-            <Plus className="w-4 h-4" />
-            Add Highlight
+            {isSaving ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                Saving…
+              </>
+            ) : (
+              <>
+                <Save className="w-4 h-4" aria-hidden="true" />
+                Save Changes
+              </>
+            )}
           </button>
-        </div>
+        }
+      />
 
-        <div className="space-y-4">
-          {about?.highlights.map((highlight, index) => (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="flex items-start gap-4 p-4 rounded-lg bg-zinc-800/50 border border-zinc-700/50"
-            >
-              {/* Icon selector */}
-              <div className="w-24">
-                <label className="block text-xs text-zinc-500 mb-2">Icon</label>
-                <select
-                  value={highlight.icon}
-                  onChange={(e) => updateHighlight(index, 'icon', e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white text-sm focus:outline-none focus:border-blue-500"
+      <StudioBanner message={banner} onDismiss={() => setBanner(null)} />
+
+      {isLoading || !about ? (
+        <StudioLoading label="Loading About section…" />
+      ) : (
+        <form onSubmit={handleSave} className="space-y-6">
+          <StudioCard title="Section Heading & Layout" telemetry="HOMEPAGE ABOUT">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-end">
+              <div className="sm:col-span-8">
+                <label htmlFor="about-title" className={studioLabelClass}>
+                  Section Title
+                </label>
+                <input
+                  id="about-title"
+                  type="text"
+                  autoComplete="off"
+                  value={about.title || ''}
+                  onChange={(e) => updateField('title', e.target.value)}
+                  placeholder="About Me…"
+                  className={studioInputClass}
+                />
+              </div>
+
+              <div className="sm:col-span-4">
+                <span className={studioLabelClass}>Timeline Display</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={about.showTimeline}
+                  onClick={() => updateField('showTimeline', !about.showTimeline)}
+                  className={cn(
+                    'w-full rounded-lg border px-3.5 py-2.5 text-xs font-mono transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5B8DEF]',
+                    about.showTimeline
+                      ? 'border-[#3ECF8E]/35 bg-[#3ECF8E]/12 text-[#74DFB0]'
+                      : 'border-white/[0.1] bg-[#11131a] text-zinc-400'
+                  )}
                 >
-                  {ICON_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                  {about.showTimeline ? 'showTimeline: true' : 'showTimeline: false'}
+                </button>
               </div>
-
-              {/* Value */}
-              <div className="w-24">
-                <label className="block text-xs text-zinc-500 mb-2">Value</label>
-                <input
-                  type="text"
-                  value={highlight.value}
-                  onChange={(e) => updateHighlight(index, 'value', e.target.value)}
-                  placeholder="5+"
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white text-sm focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* Label */}
-              <div className="flex-1">
-                <label className="block text-xs text-zinc-500 mb-2">Label</label>
-                <input
-                  type="text"
-                  value={highlight.label}
-                  onChange={(e) => updateHighlight(index, 'label', e.target.value)}
-                  placeholder="Years Experience"
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-800 border border-zinc-700 text-white text-sm focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* Delete button */}
-              <button
-                onClick={() => removeHighlight(index)}
-                className="mt-6 p-2 rounded-lg hover:bg-red-500/20 text-zinc-400 hover:text-red-400 transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </motion.div>
-          ))}
-
-          {about?.highlights.length === 0 && (
-            <p className="text-center text-zinc-500 py-8">
-              No highlights yet. Add some to showcase your achievements!
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Preview */}
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-        <h3 className="text-lg font-semibold text-white mb-4">Preview</h3>
-        
-        <div className="p-6 rounded-xl bg-zinc-800/50 border border-zinc-700/50">
-          <h4 className="text-xl font-bold text-white mb-4">{about?.title || 'About Me'}</h4>
-          
-          <div className="text-zinc-300 leading-relaxed space-y-4 mb-6">
-            {(about?.content || '').split('\n\n').map((paragraph, i) => (
-              <p key={i}>{paragraph}</p>
-            ))}
-          </div>
-
-          {about?.highlights && about.highlights.length > 0 && (
-            <div className="grid grid-cols-3 gap-4">
-              {about.highlights.map((highlight, i) => {
-                const IconComponent = ICON_OPTIONS.find(o => o.value === highlight.icon)?.icon || Rocket;
-                return (
-                  <div key={i} className="text-center p-4 rounded-xl bg-zinc-900 border border-zinc-700/50">
-                    <div className="flex justify-center mb-2 text-zinc-400">
-                      <IconComponent className="w-5 h-5" />
-                    </div>
-                    <div className="text-2xl font-bold text-white">{highlight.value}</div>
-                    <div className="text-xs text-zinc-500">{highlight.label}</div>
-                  </div>
-                );
-              })}
             </div>
-          )}
-        </div>
-      </div>
+          </StudioCard>
+
+          <StudioCard title="Editorial Narrative" telemetry="MARKDOWN / PARAGRAPHS">
+            <MarkdownField
+              id="about-content"
+              label="About Content"
+              value={about.content || ''}
+              onChange={(next) => updateField('content', next)}
+              placeholder="Write your narrative using double line breaks for paragraphs…"
+              rows={9}
+            />
+          </StudioCard>
+
+          <StudioCard
+            title="Key Highlights"
+            telemetry={`${about.highlights.length} METRICS`}
+            action={
+              <button
+                type="button"
+                onClick={addHighlight}
+                className={cn(studioSecondaryBtnClass, 'px-3 py-1.5 text-xs')}
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                Add Highlight
+              </button>
+            }
+          >
+            {about.highlights.length === 0 ? (
+              <p className="py-6 text-center text-xs font-mono text-zinc-500">
+                No highlights added yet. Add highlight cards to summarize focus areas.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {about.highlights.map((highlight, index) => (
+                  <div
+                    key={`highlight-${index}`}
+                    className="grid grid-cols-1 gap-3 rounded-lg border border-white/[0.08] bg-[#11131a] p-3.5 sm:grid-cols-12 sm:items-end"
+                  >
+                    <div className="sm:col-span-3">
+                      <label htmlFor={`hl-icon-${index}`} className={studioLabelClass}>
+                        Icon
+                      </label>
+                      <select
+                        id={`hl-icon-${index}`}
+                        value={highlight.icon || 'rocket'}
+                        onChange={(e) => updateHighlight(index, 'icon', e.target.value)}
+                        className={studioInputClass}
+                      >
+                        {!ICON_OPTIONS.some((o) => o.value === highlight.icon) && highlight.icon && (
+                          <option value={highlight.icon}>{highlight.icon}</option>
+                        )}
+                        {ICON_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="sm:col-span-4">
+                      <label htmlFor={`hl-value-${index}`} className={studioLabelClass}>
+                        Value
+                      </label>
+                      <input
+                        id={`hl-value-${index}`}
+                        type="text"
+                        autoComplete="off"
+                        value={highlight.value}
+                        onChange={(e) => updateHighlight(index, 'value', e.target.value)}
+                        placeholder="Full-Stack & AI…"
+                        className={studioInputClass}
+                      />
+                    </div>
+
+                    <div className="sm:col-span-4">
+                      <label htmlFor={`hl-label-${index}`} className={studioLabelClass}>
+                        Label
+                      </label>
+                      <input
+                        id={`hl-label-${index}`}
+                        type="text"
+                        autoComplete="off"
+                        value={highlight.label}
+                        onChange={(e) => updateHighlight(index, 'label', e.target.value)}
+                        placeholder="Focus…"
+                        className={studioInputClass}
+                      />
+                    </div>
+
+                    <div className="sm:col-span-1 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => removeHighlight(index)}
+                        aria-label={`Remove highlight ${index + 1}`}
+                        className="rounded-lg border border-white/[0.08] bg-[#0c0d11] p-2.5 text-zinc-400 hover:border-[#E26D69]/35 hover:text-[#EE9B98] transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                <p className={studioMonoHintClass}>
+                  Icons match the lucide icon mapping in the public About section.
+                </p>
+              </div>
+            )}
+          </StudioCard>
+
+          {/* Live Preview */}
+          <StudioCard title="Live Section Preview" telemetry="RENDER CHECK">
+            <div className="rounded-xl border border-white/[0.08] bg-[#07070a] p-6 space-y-5">
+              <h3 className="text-xl font-semibold text-zinc-100">
+                {about.title || 'About Me'}
+              </h3>
+              <div className="space-y-3 text-sm text-zinc-300 leading-relaxed">
+                {(about.content || '')
+                  .split('\n\n')
+                  .filter(Boolean)
+                  .map((paragraph, i) => (
+                    <p key={`preview-p-${i}`}>{paragraph}</p>
+                  ))}
+              </div>
+              {about.highlights.length > 0 && (
+                <div className="grid grid-cols-1 gap-3 pt-4 border-t border-white/[0.08] sm:grid-cols-3">
+                  {about.highlights.map((highlight, i) => {
+                    const IconComp =
+                      ICON_OPTIONS.find((o) => o.value === highlight.icon)?.icon ?? Rocket;
+                    return (
+                      <div
+                        key={`preview-hl-${i}`}
+                        className="rounded-lg border border-white/[0.08] bg-[#0c0d11] p-4 text-center"
+                      >
+                        <IconComp
+                          className="w-4 h-4 mx-auto mb-2 text-[#7FA6C9]"
+                          aria-hidden="true"
+                        />
+                        <div className="text-base font-semibold text-zinc-100">
+                          {highlight.value || '—'}
+                        </div>
+                        <div className="text-[11px] font-mono text-zinc-500 mt-0.5">
+                          {highlight.label || 'Label'}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </StudioCard>
+        </form>
+      )}
     </div>
   );
 }
