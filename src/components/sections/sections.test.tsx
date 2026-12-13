@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReactNode } from 'react';
 import { PERSONA_TYPES, type PersonaType } from '@/types/persona';
 import { PersonaProvider } from '@/hooks/usePersona';
 import { useExperienceStore } from '@/stores/experience-store';
@@ -15,17 +14,6 @@ import type {
   HeroContentData,
   ProfileData,
 } from './types';
-
-vi.mock('@react-three/drei', () => ({
-  View: ({ children }: { children?: ReactNode }) => (
-    <div data-testid="mock-view">{children}</div>
-  ),
-  PerspectiveCamera: () => null,
-}));
-
-vi.mock('@/components/webgl/PersonaParticleField', () => ({
-  PersonaParticleField: () => <div data-testid="mock-particle-field" />,
-}));
 
 vi.mock('@/components/webgl/ProjectPlaneView', () => ({
   ProjectPlaneView: ({ title }: { title?: string }) => (
@@ -185,6 +173,31 @@ describe('Sections & HomeClient', () => {
     expect(screen.getByText('DB Subheadline gamer')).toBeTruthy();
     expect(screen.getByRole('button', { name: /voxel snap/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /shockwave pulse/i })).toBeTruthy();
+    expect(screen.queryByTestId('mock-particle-field')).toBeNull();
+  });
+
+  it('Hero avoids falling back to missing /resume.pdf when profile.resumeUrl is absent', async () => {
+    window.history.replaceState(null, '', '/?persona=recruiter');
+    const heroContent = buildHeroMap();
+    heroContent.recruiter = {
+      ...heroContent.recruiter,
+      ctaText: 'Download Resume',
+      ctaHref: '/resume.pdf',
+      secondaryCtaText: 'Resume PDF',
+      secondaryCtaHref: '/resume.pdf',
+    };
+
+    render(
+      <PersonaProvider>
+        <Hero heroContent={heroContent} profile={SAMPLE_PROFILE} />
+      </PersonaProvider>
+    );
+
+    const primaryLink = await screen.findByRole('link', { name: /view experience/i });
+    expect(primaryLink.getAttribute('href')).toBe('#experience');
+    expect(primaryLink.hasAttribute('download')).toBe(false);
+    const secondaryLink = screen.getByRole('link', { name: /let's talk/i });
+    expect(secondaryLink.getAttribute('href')).toBe('/intake');
   });
 
   it('Experience renders clean empty state without fake Tech Startup placeholders when empty', () => {

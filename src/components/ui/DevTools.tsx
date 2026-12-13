@@ -56,7 +56,7 @@ export function DevTools() {
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         className={cn(
-          'fixed bottom-14 left-4 z-50 flex h-9 w-9 items-center justify-center rounded-full',
+          'fixed bottom-28 left-4 z-50 flex h-9 w-9 items-center justify-center rounded-full',
           'border border-white/[0.12] bg-[#0c0d11]/95 text-zinc-200 shadow-xl transition-colors hover:border-white/[0.25] hover:text-white cursor-pointer',
           forcedPersona && 'ring-2 ring-amber-400/80'
         )}
@@ -73,7 +73,7 @@ export function DevTools() {
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0, x: -16, scale: 0.96 }}
             transition={{ duration: 0.18 }}
-            className="fixed bottom-26 left-4 z-50 w-72 rounded-xl border border-white/[0.1] bg-[#0c0d11]/95 p-4 shadow-2xl backdrop-blur-xl"
+            className="fixed bottom-40 left-4 z-50 w-72 rounded-xl border border-white/[0.1] bg-[#0c0d11]/95 p-4 shadow-2xl backdrop-blur-xl"
           >
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">

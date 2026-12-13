@@ -3,12 +3,10 @@
 import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { PerspectiveCamera, View } from '@react-three/drei';
 import { ArrowRight, ArrowUpRight, Download, Grid3X3, MapPin, Zap } from 'lucide-react';
 import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
 import { useExperienceStore } from '@/stores/experience-store';
-import { PersonaParticleField } from '@/components/webgl/PersonaParticleField';
 import { SplitTextReveal } from '@/components/motion/SplitTextReveal';
 import { playFoley, unlockAudio } from '@/lib/audio/foley';
 import { cn } from '@/lib/utils';
@@ -52,22 +50,39 @@ export function Hero({ heroContent, profile, className }: HeroProps) {
     profile?.shortBio ||
     profile?.bio ||
     'Building resilient full-stack platforms, applied AI workflows, and real-time 3D web architectures.';
-  const ctaText = dbHero?.ctaText || 'Explore Projects';
+  const rawCtaText = dbHero?.ctaText || 'Explore Projects';
   const rawCtaHref = dbHero?.ctaHref || '#projects';
-  const secondaryCtaText = dbHero?.secondaryCtaText || null;
-  const secondaryCtaHref = dbHero?.secondaryCtaHref || null;
+  const rawSecondaryCtaText = dbHero?.secondaryCtaText || null;
+  const rawSecondaryCtaHref = dbHero?.secondaryCtaHref || null;
 
-  // Resolve dynamic profile links cleanly without hardcoded dummy URLs
+  // Resolve dynamic profile links cleanly without falling back to a missing static /resume.pdf
+  const hasResumeUrl = Boolean(profile?.resumeUrl && profile.resumeUrl.trim().length > 0);
+  const ctaHrefUnresolvedResume = rawCtaHref === '/resume.pdf' && !hasResumeUrl;
   const resolvedCtaHref =
-    rawCtaHref === '/resume.pdf' && profile?.resumeUrl
-      ? profile.resumeUrl
-      : ctaText.toLowerCase().includes('github') && profile?.socialLinks?.github
+    rawCtaHref === '/resume.pdf'
+      ? profile?.resumeUrl || '#experience'
+      : rawCtaText.toLowerCase().includes('github') && profile?.socialLinks?.github
         ? profile.socialLinks.github
         : rawCtaHref;
 
+  const ctaText =
+    ctaHrefUnresolvedResume && rawCtaText.toLowerCase().includes('resume')
+      ? 'View Experience'
+      : rawCtaText;
+
+  const secondaryResumeMissing = rawSecondaryCtaHref === '/resume.pdf' && !hasResumeUrl;
+  const secondaryCtaHref =
+    rawSecondaryCtaHref === '/resume.pdf'
+      ? profile?.resumeUrl || '/intake'
+      : rawSecondaryCtaHref;
+  const secondaryCtaText =
+    secondaryResumeMissing && rawSecondaryCtaText?.toLowerCase().includes('resume')
+      ? "Let's Talk"
+      : rawSecondaryCtaText;
+
   const isResumeDownload =
-    resolvedCtaHref.endsWith('.pdf') || ctaText.toLowerCase().includes('resume');
-  const showWebGLPortal = mounted && webglSupported && !reducedMotion && effectiveQuality === 'high';
+    resolvedCtaHref.endsWith('.pdf') && !ctaHrefUnresolvedResume;
+  const showWebGLField = mounted && webglSupported && !reducedMotion && effectiveQuality === 'high';
 
   const handleShockwave = () => {
     unlockAudio();
@@ -90,30 +105,16 @@ export function Hero({ heroContent, profile, className }: HeroProps) {
         className
       )}
     >
-      {/* Shared-Canvas WebGL Portal or CSS fallback */}
-      {showWebGLPortal ? (
-        <View
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full"
-        >
-          <PerspectiveCamera makeDefault position={[0, 0, 7]} fov={45} />
-          <PersonaParticleField
-            persona={persona}
-            geometry={config.webglGeometry}
-            quality={effectiveQuality}
-            particleCount={8000}
-            interactive={false}
-          />
-        </View>
-      ) : (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background: `radial-gradient(ellipse 65% 45% at 50% 25%, ${config.tokens.surfaceTint}, transparent 70%), radial-gradient(ellipse 40% 30% at 80% 70%, ${config.tokens.accentGlow}, transparent 75%)`,
-          }}
-        />
-      )}
+      {/* Atmospheric Obsidian glow (SceneCanvas renders the single global PersonaParticleField) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: showWebGLField
+            ? `radial-gradient(ellipse 60% 40% at 50% 25%, ${config.tokens.surfaceTint}, transparent 70%)`
+            : `radial-gradient(ellipse 65% 45% at 50% 25%, ${config.tokens.surfaceTint}, transparent 70%), radial-gradient(ellipse 40% 30% at 80% 70%, ${config.tokens.accentGlow}, transparent 75%)`,
+        }}
+      />
 
       {/* Subtle bottom vignette for legibility */}
       <div

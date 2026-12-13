@@ -123,8 +123,7 @@ function ArchitectureDocCard({
   onFocusNode: () => void;
 }) {
   return (
-    <Link
-      href={`/architecture/${doc.slug}`}
+    <article
       onMouseEnter={onFocusNode}
       className={cn(
         'group flex flex-col overflow-hidden rounded-xl border bg-[#0c0d11] transition-colors',
@@ -133,67 +132,76 @@ function ArchitectureDocCard({
           : 'border-white/[0.08] hover:border-white/[0.18]'
       )}
     >
-      {doc.coverImage && (
-        <div className="relative aspect-video overflow-hidden border-b border-white/[0.08]">
-          <Image
-            src={doc.coverImage}
-            alt={doc.title}
-            fill
-            unoptimized
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-          />
-        </div>
-      )}
-
-      <div className="flex flex-1 flex-col p-6">
-        <div className="mb-3 flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
-          <span className="inline-flex items-center gap-1.5">
-            <span style={{ color: 'var(--accent-primary)' }}>
-              {TYPE_ICONS[doc.type]}
-            </span>
-            {TYPE_LABELS[doc.type]}
-          </span>
-          {doc.featured && (
-            <span className="text-[10px] uppercase tracking-wider text-zinc-500">
-              Featured
-            </span>
-          )}
-        </div>
-
-        <h3
-          className={cn(
-            'font-display font-semibold text-white transition-colors group-hover:text-[var(--accent-secondary)]',
-            featured ? 'text-xl' : 'text-lg'
-          )}
-        >
-          {doc.title}
-        </h3>
-
-        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
-          {doc.description}
-        </p>
-
-        {doc.techStack.length > 0 && (
-          <div className="mt-4 flex flex-wrap gap-1.5">
-            {doc.techStack.slice(0, 4).map((tech) => (
-              <span
-                key={tech}
-                className="rounded border border-white/[0.08] bg-[#12141b] px-2 py-0.5 font-mono text-[11px] text-zinc-300"
-              >
-                {tech}
-              </span>
-            ))}
+      <Link
+        href={`/architecture/${doc.slug}`}
+        className="flex flex-1 flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent-primary)]"
+      >
+        {doc.coverImage && (
+          <div className="relative aspect-video overflow-hidden border-b border-white/[0.08]">
+            <Image
+              src={doc.coverImage}
+              alt={doc.title}
+              fill
+              unoptimized
+              className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            />
           </div>
         )}
 
-        <div className="mt-auto flex items-center justify-between border-t border-white/[0.06] pt-4 mt-5">
-          {doc.diagramUrl ? <DiagramLink url={doc.diagramUrl} /> : <span />}
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 transition-colors group-hover:text-white">
-            Explore
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
+        <div className="flex flex-1 flex-col p-6 pb-4">
+          <div className="mb-3 flex items-center justify-between gap-2 font-mono text-[11px] text-zinc-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span style={{ color: 'var(--accent-primary)' }}>
+                {TYPE_ICONS[doc.type]}
+              </span>
+              {TYPE_LABELS[doc.type]}
+            </span>
+            {doc.featured && (
+              <span className="text-[10px] uppercase tracking-wider text-zinc-500">
+                Featured
+              </span>
+            )}
+          </div>
+
+          <h3
+            className={cn(
+              'font-display font-semibold text-white transition-colors group-hover:text-[var(--accent-secondary)]',
+              featured ? 'text-xl' : 'text-lg'
+            )}
+          >
+            {doc.title}
+          </h3>
+
+          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
+            {doc.description}
+          </p>
+
+          {doc.techStack.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {doc.techStack.slice(0, 4).map((tech) => (
+                <span
+                  key={tech}
+                  className="rounded border border-white/[0.08] bg-[#12141b] px-2 py-0.5 font-mono text-[11px] text-zinc-300"
+                >
+                  {tech}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
+      </Link>
+
+      <div className="mt-auto flex items-center justify-between border-t border-white/[0.06] px-6 py-4">
+        {doc.diagramUrl ? <DiagramLink url={doc.diagramUrl} /> : <span />}
+        <Link
+          href={`/architecture/${doc.slug}`}
+          aria-label={`Explore ${doc.title}`}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-300 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)] rounded"
+        >
+          <span>Explore</span>
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
       </div>
-    </Link>
+    </article>
   );
 }

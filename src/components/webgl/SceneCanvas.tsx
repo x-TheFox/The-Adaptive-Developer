@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { usePathname } from 'next/navigation';
 import * as THREE from 'three';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { PerformanceMonitor, View } from '@react-three/drei';
@@ -63,6 +64,8 @@ export function SceneCanvas({
     () => true,
     () => false
   );
+  const pathname = usePathname();
+  const isHomeRoute = pathname === '/';
   const [contextLost, setContextLost] = useState(false);
 
   const storeQuality = useExperienceStore((s) => s.effectiveQuality);
@@ -171,9 +174,10 @@ export function SceneCanvas({
           }}
         />
         <SceneRenderGuard />
-        {children ?? (
-          <PersonaParticleField persona={persona} quality={resolvedQuality} />
-        )}
+        {children ??
+          (isHomeRoute ? (
+            <PersonaParticleField persona={persona} quality={resolvedQuality} />
+          ) : null)}
         <View.Port />
       </Canvas>
     </div>

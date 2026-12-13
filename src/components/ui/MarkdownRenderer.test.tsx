@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 vi.mock('@/components/ui/MermaidDiagram', () => ({
-  MermaidDiagram: ({ chart }: any) => <div data-testid="mermaid">{chart}</div>,
+  MermaidDiagram: ({ chart }: { chart: string }) => <div data-testid="mermaid">{chart}</div>,
 }));
 
 describe('MarkdownRenderer', () => {

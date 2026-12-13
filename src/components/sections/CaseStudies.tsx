@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
@@ -113,6 +113,26 @@ const TYPE_LABELS: Record<CaseStudy['type'], string> = {
 export function CaseStudies({ caseStudies = [], className }: CaseStudiesProps) {
   const { persona, isAdapting } = usePersona();
   const [activePdfStudy, setActivePdfStudy] = useState<CaseStudy | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!activePdfStudy?.pdfUrl) return;
+    lastFocusedRef.current = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActivePdfStudy(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      lastFocusedRef.current?.focus();
+    };
+  }, [activePdfStudy]);
 
   const config = PERSONA_CS_CONFIG[persona];
   const tokens = PERSONA_CONFIGS[persona].tokens;
@@ -268,11 +288,13 @@ export function CaseStudies({ caseStudies = [], className }: CaseStudiesProps) {
           role="dialog"
           aria-modal="true"
           aria-label={`${activePdfStudy.title} PDF`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm overscroll-contain"
           onClick={() => setActivePdfStudy(null)}
         >
           <div
-            className="w-full max-w-5xl max-h-[90vh]"
+            ref={dialogRef}
+            tabIndex={-1}
+            className="w-full max-w-5xl max-h-[90vh] overflow-y-auto overscroll-contain focus:outline-none"
             onClick={(e) => e.stopPropagation()}
           >
             <PdfViewer

@@ -42,7 +42,7 @@ export function Observer({ className }: ObserverProps) {
         exit={{ opacity: 0, y: -6 }}
         transition={{ duration: 0.2 }}
         className={cn(
-          'fixed bottom-4 left-4 z-30 hidden sm:flex items-center gap-2 rounded-full px-3 py-1.5',
+          'fixed bottom-16 left-4 z-30 hidden sm:flex items-center gap-2 rounded-full px-3 py-1.5',
           'border border-white/[0.08] bg-[#0c0d11]/85 backdrop-blur-md',
           'font-mono text-[11px] text-zinc-400 select-none',
           className
