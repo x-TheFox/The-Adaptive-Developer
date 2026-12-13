@@ -136,7 +136,7 @@ export function PdfViewer({
             </h3>
           )}
           <span className="text-sm text-zinc-500">
-            {numPages > 0 ? `Page ${pageNumber} of ${numPages}` : 'Loading...'}
+            {numPages > 0 ? `Page ${pageNumber} of ${numPages}` : 'Loading…'}
           </span>
         </div>
         

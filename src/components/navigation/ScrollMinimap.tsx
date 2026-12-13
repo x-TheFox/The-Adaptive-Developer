@@ -104,7 +104,7 @@ export function ScrollMinimap({ sections, className }: ScrollMinimapProps) {
     <aside
       aria-label="Section scroll minimap"
       className={cn(
-        'fixed right-4 top-1/2 z-30 -translate-y-1/2 hidden xl:flex items-center gap-3 group/minimap select-none',
+        'fixed right-4 top-[40%] z-30 -translate-y-1/2 hidden xl:flex items-center gap-3 group/minimap select-none',
         className
       )}
     >
@@ -122,7 +122,7 @@ export function ScrollMinimap({ sections, className }: ScrollMinimapProps) {
             >
               <span
                 className={cn(
-                  'font-mono text-[10px] uppercase tracking-wider transition-opacity duration-200',
+                  'rounded border border-white/[0.08] bg-[#0c0d11]/95 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider transition-opacity duration-200',
                   'opacity-0 group-hover/minimap:opacity-100 group-focus-within/minimap:opacity-100',
                   isActive
                     ? 'text-zinc-100 opacity-100'

@@ -78,6 +78,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   const chatEnabled = process.env.NEXT_PUBLIC_CHAT_ENABLED === 'true';
+  const isVercelRuntime = process.env.VERCEL === '1';
 
   return (
     <html
@@ -102,8 +103,12 @@ export default function RootLayout({
             <ExperienceShell chatEnabled={chatEnabled}>{children}</ExperienceShell>
           </PersonaProvider>
         </QueryProvider>
-        <SpeedInsights />
-        <Analytics />
+        {isVercelRuntime && (
+          <>
+            <SpeedInsights />
+            <Analytics />
+          </>
+        )}
       </body>
     </html>
   );
