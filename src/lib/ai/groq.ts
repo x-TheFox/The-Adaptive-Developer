@@ -3,9 +3,9 @@ import type { LanguageModel } from 'ai';
 
 // Active Groq models via @ai-sdk/groq
 export const GROQ_MODELS = {
-  FAST: 'llama-3.1-8b-instant',
-  BALANCED: 'llama-3.3-70b-versatile',
-  QUALITY: 'llama-3.3-70b-versatile',
+  FAST: 'openai/gpt-oss-20b',
+  BALANCED: 'openai/gpt-oss-120b',
+  QUALITY: 'qwen/qwen3.8-27b',
 } as const;
 
 export type GroqModelId = (typeof GROQ_MODELS)[keyof typeof GROQ_MODELS] | (string & {});

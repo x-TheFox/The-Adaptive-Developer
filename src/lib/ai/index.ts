@@ -144,7 +144,14 @@ export async function generateTextWithFallback(
         temperature: options.temperature ?? 0.7,
         maxOutputTokens: options.maxOutputTokens ?? 1024,
         maxRetries: options.maxRetries ?? 1,
+        ...(candidate.provider === 'groq'
+          ? { providerOptions: { groq: { reasoningEffort: 'low' } } }
+          : {}),
       });
+
+      if (!result.text.trim()) {
+        throw new Error(`Empty text response from ${candidate.provider}:${candidate.modelId}`);
+      }
 
       return {
         text: result.text,
@@ -205,9 +212,9 @@ export async function generateObjectWithFallback<OUTPUT>(
         temperature: options.temperature ?? 0.3,
         maxOutputTokens: options.maxOutputTokens ?? 1024,
         maxRetries: options.maxRetries ?? 1,
-        // Groq llama-3.3/3.1 models support json_object mode reliably with AI SDK schema validation
+        // Groq models support json_object mode reliably with AI SDK schema validation
         ...(candidate.provider === 'groq'
-          ? { providerOptions: { groq: { structuredOutputs: false } } }
+          ? { providerOptions: { groq: { structuredOutputs: false, reasoningEffort: 'low' } } }
           : {}),
       });
 

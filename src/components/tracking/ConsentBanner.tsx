@@ -117,11 +117,11 @@ export function ConsentBanner({ onConsent, className }: ConsentBannerProps) {
           transition={{ duration: prefersReducedMotion ? 0.1 : 0.25, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
             'fixed bottom-20 left-4 right-4 z-40',
-            'md:left-auto md:right-6 md:max-w-sm',
+            'md:left-auto md:bottom-6 md:right-24 md:max-w-[310px]',
             className
           )}
         >
-          <div className="relative bg-[#0c0d11]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl p-4 shadow-[0_18px_60px_rgba(0,0,0,0.72)]">
+          <div className="relative bg-[#0c0d11]/95 backdrop-blur-xl border border-white/[0.08] rounded-xl p-3.5 shadow-[0_18px_60px_rgba(0,0,0,0.72)]">
             <button
               type="button"
               onClick={handleDismiss}

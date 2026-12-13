@@ -61,12 +61,13 @@ describe('AI stack unification', () => {
   it('exposes active Groq and OpenRouter models and selects providers per useCase', async () => {
     const ai = await import('./index');
 
-    expect(ai.GROQ_MODELS.BALANCED).toBe('llama-3.3-70b-versatile');
-    expect(ai.GROQ_MODELS.FAST).toBe('llama-3.1-8b-instant');
+    expect(ai.GROQ_MODELS.FAST).toBe('openai/gpt-oss-20b');
+    expect(ai.GROQ_MODELS.BALANCED).toBe('openai/gpt-oss-120b');
+    expect(ai.GROQ_MODELS.QUALITY).toBe('qwen/qwen3.8-27b');
 
     expect(ai.OPENROUTER_MODELS.QUALITY).toBe('qwen/qwen3-235b-a22b');
-    expect(ai.OPENROUTER_MODELS.FREE_REASONING).toBe('deepseek/deepseek-chat-v3-0324:free');
-    expect(ai.OPENROUTER_MODELS.FREE_CHAT).toBe('meta-llama/llama-3.3-70b-instruct:free');
+    expect(ai.OPENROUTER_MODELS.FREE_REASONING).toBe('google/gemma-4-31b-it:free');
+    expect(ai.OPENROUTER_MODELS.FREE_CHAT).toBe('google/gemma-4-26b-a4b-it:free');
     expect(ai.OPENROUTER_MODELS.BEST_REASONING).toBe('anthropic/claude-3.5-sonnet');
 
     expect(() => ai.selectProvider('chat')).toThrow(/No AI provider configured/);
