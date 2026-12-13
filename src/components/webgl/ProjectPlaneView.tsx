@@ -363,7 +363,7 @@ export function ProjectPlaneView({
           unoptimized
           sizes="(max-width: 768px) 100vw, 33vw"
           className={cn(
-            'object-cover transition-all duration-300',
+            'object-cover transition-[opacity,transform] duration-300',
             showWebGLPlane ? 'opacity-0' : 'opacity-100',
             activeHover && !reducedMotion && !showWebGLPlane && 'scale-[1.02]'
           )}
