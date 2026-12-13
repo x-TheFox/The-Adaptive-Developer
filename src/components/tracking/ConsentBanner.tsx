@@ -117,7 +117,7 @@ export function ConsentBanner({ onConsent, className }: ConsentBannerProps) {
           transition={{ duration: prefersReducedMotion ? 0.1 : 0.25, ease: [0.16, 1, 0.3, 1] }}
           className={cn(
             'fixed bottom-20 left-4 right-4 z-40',
-            'md:left-auto md:bottom-6 md:right-24 md:max-w-[310px]',
+            'md:left-auto md:bottom-6 md:right-44 md:max-w-[310px]',
             className
           )}
         >
