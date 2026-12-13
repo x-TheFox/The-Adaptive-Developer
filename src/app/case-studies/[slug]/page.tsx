@@ -21,6 +21,7 @@ import {
   type CaseStudy,
 } from '@/lib/notion/case-studies';
 import { NotionRenderer } from '@/components/notion';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { AnimateIn } from '@/components/animations/AnimateIn';
 import { CaseStudyPdfViewer } from './CaseStudyPdfViewer';
 
@@ -128,9 +129,10 @@ export default async function CaseStudyPage({
               </div>
             )}
 
-            <p className="mt-4 max-w-3xl text-lg leading-relaxed text-zinc-400">
-              {caseStudy.description}
-            </p>
+            <MarkdownRenderer
+              content={caseStudy.description}
+              className="mt-4 max-w-3xl text-lg leading-relaxed text-zinc-400"
+            />
 
             {caseStudy.tags.length > 0 && (
               <div className="mt-6 flex flex-wrap gap-2">
@@ -220,9 +222,12 @@ export default async function CaseStudyPage({
                     <h3 className="font-display font-semibold text-white transition-colors group-hover:text-[var(--accent-secondary)]">
                       {related.title}
                     </h3>
-                    <p className="mt-1 line-clamp-2 text-xs text-zinc-500">
-                      {related.description}
-                    </p>
+                    <MarkdownRenderer
+                      content={related.description}
+                      inline
+                      disableLinks
+                      className="mt-1 line-clamp-2 text-xs text-zinc-500"
+                    />
                   </Link>
                 ))}
               </div>

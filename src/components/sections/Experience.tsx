@@ -8,6 +8,7 @@ import { Building2, Calendar, ChevronRight, MapPin, Users } from 'lucide-react';
 import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
 import { useExperienceStore } from '@/stores/experience-store';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { cn } from '@/lib/utils';
 import type { ExperienceData } from './types';
 
@@ -318,9 +319,11 @@ function ExperienceCard({
         )}
 
         {experience.description && (
-          <p className="mt-4 text-sm leading-relaxed text-zinc-400">
-            {experience.description}
-          </p>
+          <MarkdownRenderer
+            content={experience.description}
+            compact
+            className="mt-4 text-sm leading-relaxed text-zinc-400"
+          />
         )}
 
         {config.showAchievements && experience.achievements.length > 0 && (
@@ -335,7 +338,7 @@ function ExperienceCard({
                   style={{ color: accentColor }}
                   aria-hidden="true"
                 />
-                <span>{achievement}</span>
+                <MarkdownRenderer content={achievement} inline className="text-sm text-zinc-300" />
               </li>
             ))}
           </ul>

@@ -15,6 +15,7 @@ import type { ArchitectureDoc } from '@/lib/notion/architecture';
 import { PERSONA_CONFIGS } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
 import { ArchitectureFlythrough } from '@/components/webgl/ArchitectureFlythrough';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { DiagramLink } from './DiagramLink';
 import { cn } from '@/lib/utils';
 
@@ -172,9 +173,12 @@ function ArchitectureDocCard({
             {doc.title}
           </h3>
 
-          <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
-            {doc.description}
-          </p>
+          <MarkdownRenderer
+            content={doc.description}
+            inline
+            disableLinks
+            className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400"
+          />
 
           {doc.techStack.length > 0 && (
             <div className="mt-4 flex flex-wrap gap-1.5">

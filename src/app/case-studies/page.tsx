@@ -14,6 +14,7 @@ import {
   Search,
 } from 'lucide-react';
 import { getCaseStudies, type CaseStudy } from '@/lib/notion/case-studies';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { AnimateIn } from '@/components/animations/AnimateIn';
 import { cn } from '@/lib/utils';
 
@@ -296,9 +297,12 @@ function CaseStudyCard({
           </div>
         )}
 
-        <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-400">
-          {study.description}
-        </p>
+        <MarkdownRenderer
+          content={study.description}
+          inline
+          disableLinks
+          className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-400"
+        />
 
         {study.tags.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-1.5">

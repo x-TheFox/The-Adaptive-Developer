@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { ArrowLeft, BookOpen, Music, Radio, RefreshCw, Rocket, Target } from 'lucide-react';
 import { getNowPageData, type NowSection } from '@/lib/notion/now';
 import { NotionRenderer } from '@/components/notion';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { AnimateIn } from '@/components/animations/AnimateIn';
 import { formatRelativeTime } from '@/lib/utils';
 
@@ -139,7 +140,11 @@ function NowSectionCard({ section }: { section: NowSection }) {
 
       <div className="mt-5">
         {section.content && (
-          <p className="text-sm leading-relaxed text-zinc-300">{section.content}</p>
+          <MarkdownRenderer
+            content={section.content}
+            compact
+            className="text-sm leading-relaxed text-zinc-300"
+          />
         )}
 
         {section.project?.techStack && section.project.techStack.length > 0 && (

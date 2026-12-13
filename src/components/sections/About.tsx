@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { PERSONA_CONFIGS } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { cn } from '@/lib/utils';
 import type { HighlightData, ProfileData } from './types';
 
@@ -39,10 +40,7 @@ export function About({
 }: AboutProps) {
   const { persona } = usePersona();
   const tokens = PERSONA_CONFIGS[persona].tokens;
-  const paragraphs = content
-    .split('\n\n')
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const narrativeMarkdown = content.trim() || profile?.bio?.trim() || '';
 
   return (
     <section
@@ -61,18 +59,11 @@ export function About({
               {title}
             </h2>
 
-            {paragraphs.length > 0 ? (
-              <div className="mt-6 space-y-5 text-base leading-relaxed text-zinc-300">
-                {paragraphs.map((paragraph, index) => (
-                  <p key={index} className="max-w-2xl">
-                    {paragraph}
-                  </p>
-                ))}
-              </div>
-            ) : profile?.bio ? (
-              <p className="mt-6 max-w-2xl text-base leading-relaxed text-zinc-300">
-                {profile.bio}
-              </p>
+            {narrativeMarkdown ? (
+              <MarkdownRenderer
+                content={narrativeMarkdown}
+                className="mt-6 max-w-2xl"
+              />
             ) : (
               <p className="mt-6 text-sm text-zinc-500">
                 Profile narrative has not been configured yet.

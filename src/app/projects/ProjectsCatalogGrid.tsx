@@ -7,6 +7,7 @@ import type { Project } from '@/lib/notion/projects';
 import { PERSONA_CONFIGS } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
 import { ProjectPlaneView } from '@/components/webgl/ProjectPlaneView';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { playFoley } from '@/lib/audio/foley';
 import { cn } from '@/lib/utils';
 
@@ -149,9 +150,11 @@ function ProjectCatalogCard({
           </Link>
         </h3>
 
-        <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
-          {project.description}
-        </p>
+        <MarkdownRenderer
+          content={project.description}
+          inline
+          className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400"
+        />
 
         {project.techStack.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-1.5">

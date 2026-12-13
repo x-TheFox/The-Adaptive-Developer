@@ -6,6 +6,7 @@ import { PersonaProvider } from '@/hooks/usePersona';
 import { useExperienceStore } from '@/stores/experience-store';
 import HomeClient from '@/app/HomeClient';
 import { Hero } from './Hero';
+import { About } from './About';
 import { Experience } from './Experience';
 import { Contact } from './Contact';
 import type {
@@ -254,5 +255,24 @@ describe('Sections & HomeClient', () => {
     );
     expect(sections[0]).toBe('hero');
     expect(sections[1]).toBe('experience');
+  });
+
+  it('About renders full Markdown (headings, bold, lists, inline code, and links)', () => {
+    render(
+      <PersonaProvider>
+        <About
+          title="About Me"
+          content={`### Builder Focus\n\nDesigning **adaptive interfaces** with \`TypeScript\`.\n\n- Distributed telemetry\n- [Portfolio MCP](https://samadrian.pro/mcp)`}
+          profile={SAMPLE_PROFILE}
+        />
+      </PersonaProvider>
+    );
+
+    expect(screen.getByRole('heading', { level: 3, name: /builder focus/i })).toBeTruthy();
+    expect(screen.getByText('adaptive interfaces').tagName).toBe('STRONG');
+    expect(screen.getByText('TypeScript').tagName).toBe('CODE');
+    expect(screen.getByRole('link', { name: /portfolio mcp/i }).getAttribute('href')).toBe(
+      'https://samadrian.pro/mcp'
+    );
   });
 });

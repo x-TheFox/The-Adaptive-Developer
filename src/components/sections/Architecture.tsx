@@ -7,6 +7,7 @@ import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
 import type { ArchitectureDoc } from '@/lib/notion/architecture';
 import { usePersona } from '@/hooks/usePersona';
 import { ArchitectureFlythrough } from '@/components/webgl/ArchitectureFlythrough';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { playFoley } from '@/lib/audio/foley';
 import { cn } from '@/lib/utils';
 
@@ -166,9 +167,11 @@ export function Architecture({ docs = [], className }: ArchitectureProps) {
                     </Link>
                   </h3>
 
-                  <p className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400">
-                    {doc.description}
-                  </p>
+                  <MarkdownRenderer
+                    content={doc.description}
+                    inline
+                    className="mt-2 line-clamp-2 text-sm leading-relaxed text-zinc-400"
+                  />
 
                   {doc.techStack.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-1.5">

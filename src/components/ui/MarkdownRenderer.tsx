@@ -26,6 +26,10 @@ interface MarkdownRendererProps {
   content: string;
   className?: string;
   compact?: boolean;
+  /** Render markdown cleanly inside compact card excerpts, subtitles, and list items without block margins. */
+  inline?: boolean;
+  /** Disable nested `<a>` anchors when rendered inside an outer `<Link>` card. */
+  disableLinks?: boolean;
 }
 
 export function sanitizeContent(input: string) {
@@ -55,20 +59,17 @@ export function MarkdownRenderer({
   content,
   className,
   compact = false,
+  inline = false,
+  disableLinks = false,
 }: MarkdownRendererProps) {
   const safeContent = sanitizeContent(content);
+  const Wrapper = inline ? 'div' : 'div';
 
   return (
-    <div
+    <Wrapper
       className={cn(
-        'markdown-content',
-        compact ? 'prose-sm' : 'prose prose-lg',
-        'prose-invert max-w-none',
-        'prose-headings:font-display prose-headings:text-zinc-100 prose-headings:font-semibold',
-        'prose-p:text-zinc-300 prose-p:leading-relaxed',
-        'prose-strong:text-white prose-strong:font-semibold',
-        'prose-em:text-zinc-200 prose-em:italic',
-        'prose-hr:border-white/[0.08]',
+        'markdown-content max-w-none',
+        !inline && (compact ? 'text-sm leading-relaxed' : 'text-base leading-relaxed'),
         className
       )}
     >
@@ -81,29 +82,63 @@ export function MarkdownRenderer({
           [rehypeAutolinkHeadings, { behavior: 'wrap' }],
         ]}
         components={{
+          p: ({ children }) =>
+            inline ? (
+              <span className="inline [&:not(:last-child)]:after:content-['_']">{children}</span>
+            ) : (
+              <p
+                className={cn(
+                  'leading-relaxed text-zinc-300 last:mb-0',
+                  compact ? 'mb-3' : 'mb-4'
+                )}
+              >
+                {children}
+              </p>
+            ),
           h1: ({ children }) => (
-            <h1 className="font-display text-3xl font-bold tracking-tight text-zinc-100">
+            <h1 className="mt-6 first:mt-0 mb-3 font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-100">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="font-display text-2xl font-semibold tracking-tight text-zinc-100">
+            <h2 className="mt-6 first:mt-0 mb-2.5 font-display text-xl sm:text-2xl font-semibold tracking-tight text-zinc-100">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="font-display text-xl font-semibold text-zinc-100">
+            <h3 className="mt-5 first:mt-0 mb-2 font-display text-lg sm:text-xl font-semibold text-zinc-100">
               {children}
             </h3>
           ),
+          h4: ({ children }) => (
+            <h4 className="mt-4 first:mt-0 mb-1.5 font-display text-base font-semibold text-zinc-100">
+              {children}
+            </h4>
+          ),
+          h5: ({ children }) => (
+            <h5 className="mt-3 first:mt-0 mb-1 font-display text-sm font-semibold text-zinc-200">
+              {children}
+            </h5>
+          ),
+          h6: ({ children }) => (
+            <h6 className="mt-3 first:mt-0 mb-1 font-mono text-xs uppercase tracking-wider text-zinc-300">
+              {children}
+            </h6>
+          ),
+          strong: ({ children }) => (
+            <strong className="font-semibold text-white">{children}</strong>
+          ),
+          em: ({ children }) => <em className="italic text-zinc-200">{children}</em>,
+          del: ({ children }) => <del className="line-through text-zinc-500">{children}</del>,
+          hr: () => <hr className="my-6 border-white/[0.08]" />,
           pre: ({ children }) => (
-            <pre className="relative overflow-x-auto rounded-xl border border-white/[0.08] bg-[#0c0d11] p-4">
+            <pre className="relative my-4 overflow-x-auto rounded-xl border border-white/[0.08] bg-[#0c0d11] p-4">
               {children}
             </pre>
           ),
           code: ({ className: codeClassName, children }) => {
-            const isInline = !codeClassName;
-            if (isInline) {
+            const isInlineCode = !codeClassName;
+            if (isInlineCode) {
               return (
                 <code className="rounded border border-white/[0.08] bg-[#12141b] px-1.5 py-0.5 font-mono text-[0.85em] text-[var(--accent-secondary)]">
                   {children}
@@ -123,13 +158,13 @@ export function MarkdownRenderer({
             );
           },
           blockquote: ({ children }) => (
-            <blockquote className="rounded-r-lg border-l-2 border-[var(--accent-primary)] bg-[#0c0d11] py-2 pl-4 italic text-zinc-300">
+            <blockquote className="my-4 rounded-r-lg border-l-2 border-[var(--accent-primary)] bg-[#0c0d11] py-2 pl-4 pr-3 italic text-zinc-300">
               {children}
             </blockquote>
           ),
           table: ({ children }) => (
             <div className="my-4 overflow-x-auto rounded-xl border border-white/[0.08]">
-              <table className="w-full">{children}</table>
+              <table className="w-full text-left">{children}</table>
             </div>
           ),
           th: ({ children }) => (
@@ -142,31 +177,44 @@ export function MarkdownRenderer({
               {children}
             </td>
           ),
-          a: ({ children, href }) => (
-            <a
-              href={href}
-              className="text-[var(--accent-secondary)] underline decoration-[var(--border-accent)] underline-offset-4 transition-colors hover:text-white"
-              target={href?.startsWith('http') ? '_blank' : undefined}
-              rel={href?.startsWith('http') ? 'noopener noreferrer' : undefined}
-            >
-              {children}
-            </a>
-          ),
+          a: ({ children, href }) =>
+            disableLinks ? (
+              <span className="text-[var(--accent-secondary)] underline decoration-[var(--border-accent)] underline-offset-4">
+                {children}
+              </span>
+            ) : (
+              <a
+                href={href}
+                className="text-[var(--accent-secondary)] underline decoration-[var(--border-accent)] underline-offset-4 transition-colors hover:text-white"
+                target={href?.startsWith('http') ? '_blank' : undefined}
+                rel={href?.startsWith('http') ? 'noopener noreferrer' : undefined}
+              >
+                {children}
+              </a>
+            ),
           ul: ({ children }) => (
-            <ul className="list-inside list-disc space-y-1.5 marker:text-[var(--accent-primary)]">
+            <ul className="my-4 list-inside list-disc space-y-1.5 text-zinc-300 marker:text-[var(--accent-primary)]">
               {children}
             </ul>
           ),
           ol: ({ children }) => (
-            <ol className="list-inside list-decimal space-y-1.5 marker:text-[var(--accent-primary)]">
+            <ol className="my-4 list-inside list-decimal space-y-1.5 text-zinc-300 marker:text-[var(--accent-primary)]">
               {children}
             </ol>
           ),
           li: ({ children }) => <li className="text-zinc-300">{children}</li>,
+          img: ({ src, alt }) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={typeof src === 'string' ? src : undefined}
+              alt={alt || ''}
+              className="my-4 max-w-full rounded-xl border border-white/[0.08]"
+            />
+          ),
         }}
       >
         {safeContent}
       </ReactMarkdown>
-    </div>
+    </Wrapper>
   );
 }

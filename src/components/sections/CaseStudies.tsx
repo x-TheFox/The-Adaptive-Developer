@@ -18,6 +18,7 @@ import {
 import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
 import type { CaseStudy } from '@/lib/notion/case-studies';
 import { usePersona } from '@/hooks/usePersona';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { playFoley } from '@/lib/audio/foley';
 import { cn } from '@/lib/utils';
 
@@ -227,9 +228,11 @@ export function CaseStudies({ caseStudies = [], className }: CaseStudiesProps) {
                     </div>
                   )}
 
-                  <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-400">
-                    {study.description}
-                  </p>
+                  <MarkdownRenderer
+                    content={study.description}
+                    inline
+                    className="mt-3 line-clamp-2 text-sm leading-relaxed text-zinc-400"
+                  />
 
                   {study.tags.length > 0 && (
                     <div className="mt-4 flex flex-wrap gap-1.5">

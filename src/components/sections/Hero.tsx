@@ -8,6 +8,7 @@ import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
 import { usePersona } from '@/hooks/usePersona';
 import { useExperienceStore } from '@/stores/experience-store';
 import { SplitTextReveal } from '@/components/motion/SplitTextReveal';
+import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
 import { playFoley, unlockAudio } from '@/lib/audio/foley';
 import { cn } from '@/lib/utils';
 import type { HeroContentData, ProfileData } from './types';
@@ -164,15 +165,15 @@ export function Hero({ heroContent, profile, className }: HeroProps) {
               />
             </div>
 
-            <p
+            <MarkdownRenderer
+              content={subheadline}
+              inline
               className={cn(
                 'mt-6 max-w-2xl text-base leading-relaxed text-zinc-400 sm:text-lg',
                 'transition-opacity duration-300',
                 isAdapting && 'opacity-70'
               )}
-            >
-              {subheadline}
-            </p>
+            />
 
             {/* Primary & Secondary CTAs */}
             <div className="mt-9 flex flex-wrap items-center gap-3">

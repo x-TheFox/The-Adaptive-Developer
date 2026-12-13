@@ -23,4 +23,30 @@ A-->B
     const katex = container.querySelector('.katex');
     expect(katex).toBeTruthy();
   });
+
+  it('renders headings, bold, lists, inline code, links, and inline disableLinks mode', () => {
+    const { container } = render(
+      <MarkdownRenderer
+        content={`### Architecture Overview\n\nBuilt with **Next.js** and \`TypeScript\` — see [docs](https://samadrian.pro).\n\n- Zero downtime\n- Strict contracts`}
+      />
+    );
+
+    expect(container.querySelector('h3')?.textContent).toContain('Architecture Overview');
+    expect(container.querySelector('strong')?.textContent).toBe('Next.js');
+    expect(container.querySelector('code')?.textContent).toBe('TypeScript');
+    expect(container.querySelector('a')?.getAttribute('href')).toBe('https://samadrian.pro');
+    expect(container.querySelectorAll('li')).toHaveLength(2);
+
+    const { container: inlineContainer } = render(
+      <MarkdownRenderer
+        content={'Check **inline** [summary](https://samadrian.pro)'}
+        inline
+        disableLinks
+      />
+    );
+    expect(inlineContainer.querySelector('p')).toBeNull();
+    expect(inlineContainer.querySelector('a')).toBeNull();
+    expect(inlineContainer.querySelector('strong')?.textContent).toBe('inline');
+    expect(inlineContainer.textContent).toContain('summary');
+  });
 });
