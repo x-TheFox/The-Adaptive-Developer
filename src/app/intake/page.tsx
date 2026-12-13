@@ -1,27 +1,28 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import ReactMarkdown from 'react-markdown';
-import { cn } from '@/lib/utils';
-import { 
-  ArrowRight, 
-  ArrowLeft, 
-  Send, 
-  Loader2,
+import {
+  ArrowLeft,
+  ArrowRight,
   Briefcase,
+  CheckCircle2,
+  Clock,
   Code,
   FileText,
-  Clock,
-  Users,
-  MessageSquare,
-  CheckCircle,
-  Sparkles,
   HelpCircle,
+  Loader2,
   Mail,
-  Phone
+  MessageSquare,
+  Phone,
+  Send,
+  Sparkles,
+  Users,
 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface IntakeFormData {
   role: string;
@@ -49,7 +50,7 @@ const STEPS = [
   { id: 'email', title: "What's your email?", icon: Mail },
   { id: 'phone', title: 'Phone number (optional)', icon: Phone },
   { id: 'notes', title: 'Anything else to share?', icon: MessageSquare },
-];
+] as const;
 
 const TIMELINE_OPTIONS = [
   { value: 'urgent', label: 'Urgent (ASAP)' },
@@ -57,7 +58,7 @@ const TIMELINE_OPTIONS = [
   { value: '1-month', label: 'Within a month' },
   { value: 'flexible', label: 'Flexible' },
   { value: 'exploring', label: 'Just exploring' },
-];
+] as const;
 
 export default function IntakePage() {
   const [currentStep, setCurrentStep] = useState(0);
@@ -74,8 +75,7 @@ export default function IntakePage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [response, setResponse] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  
-  // Follow-up questions state
+
   const [conversation, setConversation] = useState<ConversationState>({
     iteration: 1,
     questions: [],
@@ -91,24 +91,18 @@ export default function IntakePage() {
 
   const router = useRouter();
 
-  // History: push an intake state when the component mounts, and push on step changes.
   useEffect(() => {
-    // If current history entry is not marked as intake, replace it so we don't create
-    // an extra history entry that would cause back to jump to another intake state.
     if (!window.history.state || !window.history.state.isIntake) {
       window.history.replaceState({ isIntake: true, step: 0 }, '');
     } else {
-      // Ensure currentStep matches state on mount
       const s = window.history.state?.step ?? 0;
       setCurrentStep(s);
     }
 
     const onPop = (e: PopStateEvent) => {
-      const state = (e.state as any);
+      const state = e.state as { isIntake?: boolean; step?: number } | null;
       if (state && state.isIntake) {
         setCurrentStep(state.step ?? 0);
-      } else {
-        // Navigated outside intake - let browser handle it (component may unmount)
       }
     };
 
@@ -120,23 +114,20 @@ export default function IntakePage() {
     if (currentStep < STEPS.length - 1) {
       const next = currentStep + 1;
       setCurrentStep(next);
-      // push history state for back navigation between steps
       window.history.pushState({ isIntake: true, step: next }, '');
     }
   };
 
   const handleBack = () => {
     if (currentStep > 0) {
-      // Use history.back() to navigate to the previous intake step entry
       window.history.back();
     } else {
-      // If on the first step, go back to previous page
       router.back();
     }
   };
 
   const handleFieldChange = (value: string) => {
-    setFormData(prev => ({ ...prev, [currentField]: value }));
+    setFormData((prev) => ({ ...prev, [currentField]: value }));
   };
 
   const handleSubmit = async () => {
@@ -160,21 +151,19 @@ export default function IntakePage() {
       }
 
       const data = await res.json();
-      
-      // Check if AI is asking follow-up questions
+
       if (data.type === 'questions' && data.questions?.length > 0) {
-        setConversation(prev => ({
+        setConversation((prev) => ({
           ...prev,
           questions: data.questions,
         }));
         setFollowUpAnswers(new Array(data.questions.length).fill(''));
         setShowFollowUp(true);
       } else {
-        // Final response received
         setResponse(data.response);
       }
     } catch (err) {
-      setError('Something went wrong. Please try again.');
+      setError('Something went wrong processing your intake. Please try again.');
       console.error(err);
     } finally {
       setIsSubmitting(false);
@@ -204,7 +193,7 @@ export default function IntakePage() {
       const data = await res.json();
       setResponse(data.response);
     } catch (err) {
-      setError('Something went wrong. Please try again.');
+      setError('Something went wrong processing your answers. Please try again.');
       console.error(err);
     } finally {
       setIsSubmitting(false);
@@ -215,7 +204,7 @@ export default function IntakePage() {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       if (isLastStep) {
-        handleSubmit();
+        void handleSubmit();
       } else {
         handleNext();
       }
@@ -226,7 +215,6 @@ export default function IntakePage() {
     return <ResponseView response={response!} formData={formData} />;
   }
 
-  // Show follow-up questions if AI asked them
   if (showFollowUp) {
     return (
       <FollowUpView
@@ -245,61 +233,64 @@ export default function IntakePage() {
     );
   }
 
+  const progressPct = Math.round(((currentStep + 1) / STEPS.length) * 100);
+
   return (
-    <main className="min-h-screen bg-zinc-950 text-white flex items-center justify-center p-6">
-      <div className="w-full max-w-2xl">
-        {/* Progress indicator */}
+    <div className="flex min-h-[calc(100dvh-3.5rem)] items-center justify-center bg-[#07070a] px-6 py-16 text-zinc-100">
+      <div className="w-full max-w-2xl rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-6 sm:p-10">
+        {/* Progress Header */}
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm text-zinc-500">
-              Step {currentStep + 1} of {STEPS.length}
+          <div className="mb-2 flex items-center justify-between font-mono text-xs text-zinc-500 tabular-nums">
+            <span>
+              Step {String(currentStep + 1).padStart(2, '0')} /{' '}
+              {String(STEPS.length).padStart(2, '0')}
             </span>
-            <span className="text-sm text-zinc-500">
-              {Math.round(((currentStep + 1) / STEPS.length) * 100)}% complete
-            </span>
+            <span>{progressPct}%</span>
           </div>
-          <div className="h-1 bg-zinc-800 rounded-full overflow-hidden">
+          <div className="h-1 overflow-hidden rounded-full bg-white/[0.08]">
             <motion.div
-              className="h-full bg-blue-500"
+              className="h-full rounded-full"
+              style={{ backgroundColor: 'var(--accent-primary, #7FA6C9)' }}
               initial={{ width: 0 }}
-              animate={{ width: `${((currentStep + 1) / STEPS.length) * 100}%` }}
-              transition={{ duration: 0.3 }}
+              animate={{ width: `${progressPct}%` }}
+              transition={{ duration: 0.25 }}
             />
           </div>
         </div>
 
-        {/* Form content */}
         <AnimatePresence mode="wait">
           <motion.div
             key={currentStep}
-            initial={{ opacity: 0, x: 20 }}
+            initial={{ opacity: 0, x: 16 }}
             animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            transition={{ duration: 0.3 }}
+            exit={{ opacity: 0, x: -16 }}
+            transition={{ duration: 0.2 }}
           >
-            {/* Question */}
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-2 bg-blue-500/10 rounded-lg">
-                <CurrentIcon className="w-5 h-5 text-blue-400" />
+            <div className="mb-6 flex items-center gap-3">
+              <div
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#12141b]"
+                style={{ color: 'var(--accent-primary, #7FA6C9)' }}
+              >
+                <CurrentIcon className="h-4 w-4" aria-hidden="true" />
               </div>
-              <h1 className="text-2xl md:text-3xl font-bold">
+              <h1 className="font-display text-2xl font-semibold tracking-tight text-white md:text-3xl">
                 {STEPS[currentStep].title}
               </h1>
             </div>
 
-            {/* Input */}
             <div className="mb-8">
               {currentField === 'timeline' ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                   {TIMELINE_OPTIONS.map((option) => (
                     <button
                       key={option.value}
+                      type="button"
                       onClick={() => handleFieldChange(option.value)}
                       className={cn(
-                        'p-4 rounded-lg border text-left transition-all',
+                        'rounded-lg border p-3.5 text-left text-sm transition-colors cursor-pointer',
                         formData.timeline === option.value
-                          ? 'border-blue-500 bg-blue-500/10 text-white'
-                          : 'border-zinc-800 hover:border-zinc-700 text-zinc-300'
+                          ? 'border-[var(--border-accent)] bg-[var(--surface-tint)] text-white'
+                          : 'border-white/[0.08] bg-[#12141b] text-zinc-300 hover:border-white/[0.18]'
                       )}
                     >
                       {option.label}
@@ -312,94 +303,80 @@ export default function IntakePage() {
                   onChange={(e) => handleFieldChange(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={getPlaceholder(currentField)}
-                  autoFocus
-                  rows={currentField === 'context' || currentField === 'notes' ? 6 : 3}
-                  className={cn(
-                    'w-full px-4 py-3 rounded-xl',
-                    'bg-zinc-900 border border-zinc-800',
-                    'text-white placeholder-zinc-600',
-                    'focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500',
-                    'resize-none transition-colors'
-                  )}
+                  rows={currentField === 'context' || currentField === 'notes' ? 5 : 3}
+                  aria-label={STEPS[currentStep].title}
+                  className="w-full resize-none rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-[var(--accent-primary)] focus:outline-none"
                 />
               )}
             </div>
 
-            {/* Navigation */}
             <div className="flex items-center justify-between">
               <button
+                type="button"
                 onClick={handleBack}
-                className={cn(
-                  'flex items-center gap-2 px-4 py-2 rounded-lg',
-                  'text-zinc-400 hover:text-white transition-colors'
-                )}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#12141b] px-4 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/[0.2] hover:text-white cursor-pointer"
               >
-                <ArrowLeft size={18} />
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 {currentStep === 0 ? 'Back to site' : 'Back'}
               </button>
 
               {isLastStep ? (
                 <button
-                  onClick={handleSubmit}
+                  type="button"
+                  onClick={() => void handleSubmit()}
                   disabled={isSubmitting}
-                  className={cn(
-                    'flex items-center gap-2 px-6 py-3 rounded-lg font-medium',
-                    'bg-blue-600 text-white hover:bg-blue-500',
-                    'transition-colors disabled:opacity-50'
-                  )}
+                  className="inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-xs font-medium text-[#07070a] transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                  style={{ backgroundColor: 'var(--accent-primary, #7FA6C9)' }}
                 >
                   {isSubmitting ? (
                     <>
-                      <Loader2 size={18} className="animate-spin" />
-                      Processing...
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Processing…
                     </>
                   ) : (
                     <>
-                      <Send size={18} />
-                      Submit
+                      <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                      Submit Intake
                     </>
                   )}
                 </button>
               ) : (
                 <button
+                  type="button"
                   onClick={handleNext}
-                  className={cn(
-                    'flex items-center gap-2 px-6 py-3 rounded-lg font-medium',
-                    'bg-zinc-800 text-white hover:bg-zinc-700',
-                    'transition-colors'
-                  )}
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/[0.12] bg-white/[0.08] px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-white/[0.14] cursor-pointer"
                 >
                   Next
-                  <ArrowRight size={18} />
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
 
-            {/* Error message */}
             {error && (
-              <p className="mt-4 text-red-400 text-sm text-center">{error}</p>
+              <p role="alert" className="mt-4 text-center text-xs text-red-400">
+                {error}
+              </p>
             )}
           </motion.div>
         </AnimatePresence>
 
-        {/* Skip prompt */}
-        <p className="text-center text-zinc-600 text-sm mt-8">
-          Press Enter to continue, or click Next
+        <p className="mt-8 text-center font-mono text-[11px] text-zinc-600">
+          Press Enter to continue, or use Back / Next controls
         </p>
       </div>
-    </main>
+    </div>
   );
 }
 
-function FollowUpView({ 
-  questions, 
-  answers, 
-  onAnswerChange, 
-  onSubmit, 
+function FollowUpView({
+  questions,
+  answers,
+  onAnswerChange,
+  onSubmit,
   onBack,
   isSubmitting,
-  error 
-}: { 
+  error,
+}: {
   questions: string[];
   answers: string[];
   onAnswerChange: (index: number, value: string) => void;
@@ -409,234 +386,175 @@ function FollowUpView({
   error: string | null;
 }) {
   return (
-    <main className="min-h-screen bg-zinc-950 text-white">
-      <div className="max-w-3xl mx-auto px-6 py-16">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-12"
-        >
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-blue-500/10 flex items-center justify-center">
-            <HelpCircle className="w-8 h-8 text-blue-400" />
+    <div className="min-h-screen bg-[#07070a] px-6 py-16 text-zinc-100">
+      <div className="mx-auto max-w-3xl rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-6 sm:p-10">
+        <div className="mb-10 text-center">
+          <div
+            className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-white/[0.08] bg-[#12141b]"
+            style={{ color: 'var(--accent-primary, #7FA6C9)' }}
+          >
+            <HelpCircle className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="text-3xl font-bold mb-2">A few quick questions</h1>
-          <p className="text-zinc-400">
-            Help me better understand your needs so I can give you a more tailored response.
+          <h1 className="font-display text-2xl font-semibold text-white sm:text-3xl">
+            A few clarifying questions
+          </h1>
+          <p className="mt-2 text-sm text-zinc-400">
+            Adding brief context ensures an accurate architectural and availability response.
           </p>
-        </motion.div>
+        </div>
 
-        {/* Questions */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="space-y-6"
-        >
+        <div className="space-y-6">
           {questions.map((question, index) => (
             <div key={index} className="space-y-2">
               <label className="flex items-start gap-3">
-                <span className="flex-shrink-0 w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 text-sm flex items-center justify-center font-medium">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-white/[0.1] bg-[#12141b] font-mono text-[11px] text-zinc-300">
                   {index + 1}
                 </span>
-                <span className="text-zinc-200 font-medium">{question}</span>
+                <span className="text-sm font-medium text-zinc-200">{question}</span>
               </label>
               <textarea
-                value={answers[index]}
+                value={answers[index] ?? ''}
                 onChange={(e) => onAnswerChange(index, e.target.value)}
-                placeholder="Type your answer here..."
+                placeholder="Type your response…"
                 rows={3}
-                className={cn(
-                  'w-full px-4 py-3 rounded-xl ml-9',
-                  'bg-zinc-900 border border-zinc-800',
-                  'text-white placeholder-zinc-600',
-                  'focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500',
-                  'resize-none transition-colors'
-                )}
+                className="w-full resize-none rounded-xl border border-white/[0.1] bg-[#07070a] px-4 py-3 text-sm text-white placeholder:text-zinc-600 focus:border-[var(--accent-primary)] focus:outline-none"
               />
             </div>
           ))}
-        </motion.div>
+        </div>
 
-        {/* Error message */}
         {error && (
-          <p className="mt-4 text-red-400 text-sm text-center">{error}</p>
+          <p role="alert" className="mt-4 text-center text-xs text-red-400">
+            {error}
+          </p>
         )}
 
-        {/* Actions */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
-          className="flex items-center justify-between mt-8"
-        >
+        <div className="mt-8 flex items-center justify-between">
           <button
+            type="button"
             onClick={onBack}
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 rounded-lg',
-              'text-zinc-400 hover:text-white transition-colors'
-            )}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#12141b] px-4 py-2 text-xs font-medium text-zinc-300 transition-colors hover:border-white/[0.2] hover:text-white cursor-pointer"
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to form
           </button>
 
           <button
+            type="button"
             onClick={onSubmit}
             disabled={isSubmitting}
-            className={cn(
-              'flex items-center gap-2 px-6 py-3 rounded-lg font-medium',
-              'bg-blue-600 text-white hover:bg-blue-500',
-              'transition-colors disabled:opacity-50'
-            )}
+            className="inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-xs font-medium text-[#07070a] transition-opacity hover:opacity-90 disabled:opacity-50 cursor-pointer"
+            style={{ backgroundColor: 'var(--accent-primary, #7FA6C9)' }}
           >
             {isSubmitting ? (
               <>
-                <Loader2 size={18} className="animate-spin" />
-                Processing...
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                Processing…
               </>
             ) : (
               <>
-                <Send size={18} />
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 Get Response
               </>
             )}
           </button>
-        </motion.div>
+        </div>
       </div>
-    </main>
+    </div>
   );
 }
 
-function ResponseView({ response, formData }: { response: string; formData: IntakeFormData }) {
+function ResponseView({
+  response,
+  formData,
+}: {
+  response: string;
+  formData: IntakeFormData;
+}) {
   return (
-    <main className="min-h-screen bg-zinc-950 text-white">
-      <div className="max-w-3xl mx-auto px-6 py-16">
-        {/* Success header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-12"
-        >
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-green-500/10 flex items-center justify-center">
-            <CheckCircle className="w-8 h-8 text-green-400" />
+    <div className="min-h-screen bg-[#07070a] px-6 py-16 text-zinc-100">
+      <div className="mx-auto max-w-3xl">
+        <div className="mb-10 text-center">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h1 className="text-3xl font-bold mb-2">Thanks for reaching out!</h1>
-          <p className="text-zinc-400">
-            Here&apos;s a personalized response based on your needs.
+          <h1 className="font-display text-3xl font-semibold text-white">
+            Intake Logged
+          </h1>
+          <p className="mt-2 text-sm text-zinc-400">
+            Tailored technical alignment summary generated from your submission.
           </p>
-        </motion.div>
+        </div>
 
-        {/* AI Response */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className={cn(
-            'relative p-6 md:p-8 rounded-2xl',
-            'bg-gradient-to-br from-zinc-900 to-zinc-950',
-            'border border-zinc-800'
-          )}
-        >
-          {/* AI badge */}
-          <div className="flex items-center gap-2 mb-4">
-            <Sparkles className="w-4 h-4 text-blue-400" />
-            <span className="text-xs text-zinc-500 uppercase tracking-wider">
-              AI-Generated Response
-            </span>
+        <div className="rounded-2xl border border-white/[0.1] bg-[#0c0d11] p-6 sm:p-8">
+          <div className="mb-4 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+            <Sparkles
+              className="h-3.5 w-3.5"
+              style={{ color: 'var(--accent-primary, #7FA6C9)' }}
+              aria-hidden="true"
+            />
+            <span>AI-Tailored Summary</span>
           </div>
 
-          {/* Response content */}
-          <div className="prose prose-invert prose-zinc max-w-none prose-headings:text-white prose-strong:text-white prose-p:text-zinc-300 prose-li:text-zinc-300 prose-ol:text-zinc-300 prose-ul:text-zinc-300">
-            <ReactMarkdown
-              components={{
-                p: ({ children }) => <p className="text-zinc-300 leading-relaxed mb-4">{children}</p>,
-                strong: ({ children }) => <strong className="text-white font-semibold">{children}</strong>,
-                ol: ({ children }) => <ol className="list-decimal list-inside space-y-2 mb-4 text-zinc-300">{children}</ol>,
-                ul: ({ children }) => <ul className="list-disc list-inside space-y-2 mb-4 text-zinc-300">{children}</ul>,
-                li: ({ children }) => <li className="text-zinc-300">{children}</li>,
-                h1: ({ children }) => <h1 className="text-xl font-bold text-white mb-3">{children}</h1>,
-                h2: ({ children }) => <h2 className="text-lg font-bold text-white mb-2">{children}</h2>,
-                h3: ({ children }) => <h3 className="text-base font-semibold text-white mb-2">{children}</h3>,
-              }}
-            >
-              {response}
-            </ReactMarkdown>
+          <div className="prose prose-invert prose-zinc max-w-none prose-p:text-zinc-300 prose-headings:font-display">
+            <ReactMarkdown>{response}</ReactMarkdown>
           </div>
-        </motion.div>
+        </div>
 
-        {/* Summary of submission */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.4 }}
-          className="mt-8 p-4 rounded-lg bg-zinc-900/50 border border-zinc-800"
-        >
-          <h3 className="text-sm font-medium text-zinc-400 mb-3">Your submission summary:</h3>
-          <dl className="grid grid-cols-2 gap-4 text-sm">
+        <div className="mt-6 rounded-xl border border-white/[0.08] bg-[#0c0d11] p-5">
+          <h2 className="mb-3 font-mono text-xs uppercase tracking-wider text-zinc-500">
+            Submission Summary
+          </h2>
+          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
             <div>
-              <dt className="text-zinc-500">Role</dt>
-              <dd className="text-zinc-300">{formData.role || 'Not specified'}</dd>
+              <dt className="font-mono text-xs text-zinc-500">Role</dt>
+              <dd className="text-zinc-200">{formData.role || 'Not specified'}</dd>
             </div>
             <div>
-              <dt className="text-zinc-500">Timeline</dt>
-              <dd className="text-zinc-300">{formData.timeline || 'Not specified'}</dd>
+              <dt className="font-mono text-xs text-zinc-500">Timeline</dt>
+              <dd className="text-zinc-200">{formData.timeline || 'Not specified'}</dd>
             </div>
             <div>
-              <dt className="text-zinc-500">Tech Stack</dt>
-              <dd className="text-zinc-300">{formData.techStack || 'Not specified'}</dd>
+              <dt className="font-mono text-xs text-zinc-500">Tech Stack</dt>
+              <dd className="text-zinc-200">{formData.techStack || 'Not specified'}</dd>
             </div>
             <div>
-              <dt className="text-zinc-500">Contact</dt>
-              <dd className="text-zinc-300">{formData.email || 'Not provided'}</dd>
+              <dt className="font-mono text-xs text-zinc-500">Contact</dt>
+              <dd className="text-zinc-200">{formData.email || 'Not provided'}</dd>
             </div>
           </dl>
-        </motion.div>
+        </div>
 
-        {/* Actions */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.6 }}
-          className="flex flex-col sm:flex-row gap-4 justify-center mt-12"
-        >
-          <a
+        <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+          <Link
             href="/"
-            className={cn(
-              'inline-flex items-center justify-center gap-2',
-              'px-6 py-3 rounded-lg font-medium',
-              'border border-zinc-700 text-zinc-300',
-              'hover:bg-zinc-800/50 transition-colors'
-            )}
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-[#0c0d11] px-5 py-2.5 text-xs font-medium text-zinc-200 transition-colors hover:border-white/[0.22] hover:text-white"
           >
             Back to Portfolio
-          </a>
-          <a
-            href="mailto:hello@example.com"
-            className={cn(
-              'inline-flex items-center justify-center gap-2',
-              'px-6 py-3 rounded-lg font-medium',
-              'bg-blue-600 text-white hover:bg-blue-500',
-              'transition-colors'
-            )}
+          </Link>
+          <Link
+            href="/projects"
+            className="inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-xs font-medium text-[#07070a] transition-opacity hover:opacity-90"
+            style={{ backgroundColor: 'var(--accent-primary, #7FA6C9)' }}
           >
-            Send Follow-up Email
-          </a>
-        </motion.div>
+            Browse Projects
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </div>
       </div>
-    </main>
+    </div>
   );
 }
 
 function getPlaceholder(field: string): string {
   const placeholders: Record<string, string> = {
-    role: 'e.g., Senior Full-Stack Developer, Frontend Engineer, Tech Lead...',
-    techStack: 'e.g., React, Node.js, PostgreSQL, AWS...',
-    context: 'Tell me about the project, product, or challenge you\'re working on...',
-    team: 'e.g., 5-person engineering team, startup, enterprise...',
-    email: 'your@email.com',
+    role: 'e.g., Senior Full-Stack Engineer, AI Systems Architect…',
+    techStack: 'e.g., TypeScript, Next.js, Postgres, Three.js…',
+    context: 'Tell me about the product, system bottlenecks, or delivery goals…',
+    team: 'e.g., 6-person engineering team, early-stage startup…',
+    email: 'name@company.com',
     phone: '+1 (555) 123-4567 (optional)',
-    notes: 'Anything else that would help me understand your needs better...',
+    notes: 'Any additional context, constraints, or links…',
   };
   return placeholders[field] || '';
 }

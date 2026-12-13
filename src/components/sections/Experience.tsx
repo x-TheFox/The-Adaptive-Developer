@@ -1,272 +1,359 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import { Building2, Calendar, ChevronRight } from 'lucide-react';
+import { useRef } from 'react';
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useGSAP } from '@gsap/react';
+import { Building2, Calendar, ChevronRight, MapPin, Users } from 'lucide-react';
+import { PERSONA_CONFIGS, type PersonaType } from '@/types/persona';
+import { usePersona } from '@/hooks/usePersona';
+import { useExperienceStore } from '@/stores/experience-store';
 import { cn } from '@/lib/utils';
-import { PersonaType } from '@/types/persona';
-import { usePersona } from '@/hooks/usePersona';import { useScrollReveal } from '@/hooks/useScrollReveal';
-interface Experience {
-  id: string;
-  company: string;
-  role: string;
-  period: string;
-  description: string;
-  achievements: string[];
-  techStack: string[];
-  teamSize?: number;
+import type { ExperienceData } from './types';
+
+let gsapRegistered = false;
+function ensureGsapRegistered() {
+  if (
+    !gsapRegistered &&
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function'
+  ) {
+    gsap.registerPlugin(ScrollTrigger, useGSAP);
+    gsapRegistered = true;
+  }
 }
 
 interface ExperienceProps {
-  experiences?: Experience[];
+  experiences?: ExperienceData[];
   className?: string;
 }
 
-// Default experiences (can be overridden via props or fetched from Notion)
-const DEFAULT_EXPERIENCES: Experience[] = [
+const PERSONA_EXP_CONFIG: Record<
+  PersonaType,
   {
-    id: '1',
-    company: 'Tech Startup',
-    role: 'Senior Full-Stack Developer',
-    period: '2022 - Present',
-    description: 'Leading development of the core product platform, mentoring junior developers, and driving technical decisions.',
-    achievements: [
-      'Reduced page load time by 60% through optimization',
-      'Led migration from monolith to microservices',
-      'Implemented CI/CD pipeline reducing deploy time by 80%',
-    ],
-    techStack: ['React', 'Node.js', 'PostgreSQL', 'AWS'],
-    teamSize: 8,
-  },
-  {
-    id: '2',
-    company: 'Digital Agency',
-    role: 'Full-Stack Developer',
-    period: '2020 - 2022',
-    description: 'Built custom web applications for enterprise clients across various industries.',
-    achievements: [
-      'Delivered 15+ client projects on time and budget',
-      'Introduced TypeScript adoption across the team',
-      'Built reusable component library used in all projects',
-    ],
-    techStack: ['Vue.js', 'Python', 'Django', 'Docker'],
-    teamSize: 12,
-  },
-  {
-    id: '3',
-    company: 'Freelance',
-    role: 'Web Developer',
-    period: '2018 - 2020',
-    description: 'Independent consulting and development work for small businesses and startups.',
-    achievements: [
-      'Built 20+ websites and applications',
-      'Established long-term retainer relationships',
-      'Grew freelance income to 6-figures',
-    ],
-    techStack: ['React', 'WordPress', 'Node.js'],
-  },
-];
-
-// Persona-specific experience presentation
-const PERSONA_EXP_CONFIG: Record<PersonaType, {
-  showAchievements: boolean;
-  showTech: boolean;
-  showTeamSize: boolean;
-  showTimeline: boolean;
-  emphasis: 'achievements' | 'technical' | 'leadership' | 'balanced';
-  title: string;
-  subtitle: string;
-}> = {
+    showAchievements: boolean;
+    showTech: boolean;
+    showTeamSize: boolean;
+    title: string;
+    subtitle: string;
+  }
+> = {
   recruiter: {
     showAchievements: true,
-    showTech: false,
+    showTech: true,
     showTeamSize: true,
-    showTimeline: true,
-    emphasis: 'achievements',
     title: 'Experience',
-    subtitle: 'Career progression and key achievements',
+    subtitle: 'Career progression, shipped outcomes, and team impact.',
   },
   engineer: {
     showAchievements: true,
     showTech: true,
     showTeamSize: false,
-    showTimeline: true,
-    emphasis: 'technical',
-    title: 'Work History',
-    subtitle: 'Technical contributions and engineering challenges',
+    title: 'Engineering History',
+    subtitle: 'Production systems, technical depth, and architecture ownership.',
   },
   designer: {
     showAchievements: true,
     showTech: false,
     showTeamSize: false,
-    showTimeline: true,
-    emphasis: 'balanced',
-    title: 'Professional Journey',
-    subtitle: 'Evolution of craft and creative growth',
+    title: 'Craft & Practice',
+    subtitle: 'How product systems and visual execution evolved across roles.',
   },
   cto: {
     showAchievements: true,
     showTech: true,
     showTeamSize: true,
-    showTimeline: true,
-    emphasis: 'leadership',
-    title: 'Leadership Experience',
-    subtitle: 'Team building and technical strategy',
+    title: 'Leadership & Scale',
+    subtitle: 'Organizational scope, technical strategy, and delivery reliability.',
   },
   gamer: {
     showAchievements: false,
     showTech: true,
     showTeamSize: false,
-    showTimeline: false,
-    emphasis: 'technical',
-    title: 'Background',
-    subtitle: 'Where I\'ve honed my skills',
+    title: 'Track Record',
+    subtitle: 'Real-time systems, interactive graphics, and shipped engineering.',
   },
   curious: {
-    showAchievements: false,
+    showAchievements: true,
     showTech: true,
     showTeamSize: false,
-    showTimeline: true,
-    emphasis: 'balanced',
-    title: 'Work Experience',
-    subtitle: 'A brief professional history',
+    title: 'Experience',
+    subtitle: 'Timeline of engineering roles and product contributions.',
   },
 };
 
-export function Experience({ experiences = DEFAULT_EXPERIENCES, className }: ExperienceProps) {
+export function Experience({ experiences = [], className }: ExperienceProps) {
   const { persona, isAdapting } = usePersona();
-  const { ref, isRevealed } = useScrollReveal();
+  const reducedMotion = useExperienceStore((s) => s.reducedMotion);
+
+  const personaConfig = PERSONA_CONFIGS[persona];
   const config = PERSONA_EXP_CONFIG[persona];
+  const isCinematicHorizontal =
+    personaConfig.scrollPhysics === 'cinematic' &&
+    !reducedMotion &&
+    experiences.length > 1;
+
+  const sectionRef = useRef<HTMLElement>(null);
+  const pinContainerRef = useRef<HTMLDivElement>(null);
+  const horizontalTrackRef = useRef<HTMLDivElement>(null);
+
+  useGSAP(
+    () => {
+      ensureGsapRegistered();
+      if (!isCinematicHorizontal || typeof window.matchMedia !== 'function') return;
+      const pinEl = pinContainerRef.current;
+      const trackEl = horizontalTrackRef.current;
+      if (!pinEl || !trackEl) return;
+
+      const mm = gsap.matchMedia();
+
+      mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
+        const getScrollDistance = () =>
+          Math.max(0, trackEl.scrollWidth - pinEl.clientWidth + 48);
+
+        if (getScrollDistance() <= 0) return;
+
+        gsap.to(trackEl, {
+          x: () => -getScrollDistance(),
+          ease: 'none',
+          scrollTrigger: {
+            trigger: pinEl,
+            start: 'top 12%',
+            end: () => `+=${getScrollDistance()}`,
+            pin: true,
+            scrub: 0.75,
+            anticipatePin: 1,
+            invalidateOnRefresh: true,
+          },
+        });
+      });
+
+      return () => mm.revert();
+    },
+    { scope: sectionRef, dependencies: [isCinematicHorizontal, experiences.length, persona] }
+  );
 
   return (
     <section
+      ref={sectionRef}
+      id="experience"
       data-section="experience"
-      className={cn('py-24 px-6', className)}
-      ref={ref}
+      className={cn(
+        'relative border-b border-white/[0.08] py-24 px-6',
+        isAdapting && 'opacity-75 transition-opacity duration-200',
+        className
+      )}
     >
-      <div className="max-w-4xl mx-auto">
-        {/* Section header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={isRevealed ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-          transition={{ duration: 0.5 }}
-          className="mb-12"
-        >
-          <h2 className="text-3xl md:text-4xl font-bold text-white mb-4">
-            {config.title}
-          </h2>
-          <p className="text-zinc-400 text-lg">
-            {config.subtitle}
-          </p>
-        </motion.div>
-
-        {/* Experience list */}
-        <div className="space-y-8">
-          {experiences.map((exp, index) => (
-            <ExperienceCard
-              key={exp.id}
-              experience={exp}
-              config={config}
-              index={index}
-              isAdapting={isAdapting}
-              isLast={index === experiences.length - 1}
-            />
-          ))}
+      <div className="mx-auto max-w-6xl">
+        {/* Header */}
+        <div className="mb-12 flex flex-col justify-between gap-4 border-b border-white/[0.06] pb-8 md:flex-row md:items-end">
+          <div>
+            <div className="mb-2 font-mono text-xs uppercase tracking-wider text-zinc-500">
+              {personaConfig.scrollPhysics === 'calm'
+                ? 'Chronological Ledger'
+                : 'Scroll-Scrubbed Timeline'}
+            </div>
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-white md:text-4xl">
+              {config.title}
+            </h2>
+            <p className="mt-2 max-w-2xl text-base text-zinc-400">
+              {config.subtitle}
+            </p>
+          </div>
+          {experiences.length > 0 && (
+            <div className="font-mono text-xs text-zinc-500 tabular-nums">
+              {experiences.length} {experiences.length === 1 ? 'role' : 'roles'}
+            </div>
+          )}
         </div>
+
+        {/* Empty State */}
+        {experiences.length === 0 ? (
+          <div className="rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-10 text-center">
+            <p className="font-mono text-xs uppercase tracking-wider text-zinc-500">
+              No experience entries published yet
+            </p>
+            <p className="mt-2 text-sm text-zinc-400">
+              Add roles in Admin Studio or via MCP to populate the timeline.
+            </p>
+          </div>
+        ) : isCinematicHorizontal ? (
+          <>
+            {/* Desktop Horizontal Scrubbed Timeline */}
+            <div ref={pinContainerRef} className="hidden lg:block overflow-hidden">
+              <div
+                ref={horizontalTrackRef}
+                className="flex gap-6 will-change-transform pb-4"
+              >
+                {experiences.map((exp, idx) => (
+                  <div key={exp.id} className="w-[460px] shrink-0">
+                    <ExperienceCard
+                      experience={exp}
+                      config={config}
+                      index={idx}
+                      accentColor={personaConfig.tokens.accentPrimary}
+                      layout="horizontal"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Mobile / Tablet Vertical Timeline Fallback */}
+            <div className="space-y-6 lg:hidden">
+              {experiences.map((exp, idx) => (
+                <ExperienceCard
+                  key={exp.id}
+                  experience={exp}
+                  config={config}
+                  index={idx}
+                  accentColor={personaConfig.tokens.accentPrimary}
+                  layout="vertical"
+                />
+              ))}
+            </div>
+          </>
+        ) : (
+          /* Calm Scannable Vertical Timeline (Recruiter / CTO / Reduced Motion) */
+          <div className="relative space-y-6 before:absolute before:top-4 before:bottom-4 before:left-[11px] before:w-px before:bg-white/[0.08]">
+            {experiences.map((exp, idx) => (
+              <div key={exp.id} className="relative pl-9">
+                <span
+                  aria-hidden="true"
+                  className="absolute left-[7px] top-7 h-2.5 w-2.5 rounded-full border border-[#07070a]"
+                  style={{
+                    backgroundColor: exp.current
+                      ? personaConfig.tokens.accentPrimary
+                      : 'rgba(255,255,255,0.28)',
+                  }}
+                />
+                <ExperienceCard
+                  experience={exp}
+                  config={config}
+                  index={idx}
+                  accentColor={personaConfig.tokens.accentPrimary}
+                  layout="vertical"
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
 }
 
 interface ExperienceCardProps {
-  experience: Experience;
-  config: typeof PERSONA_EXP_CONFIG[PersonaType];
+  experience: ExperienceData;
+  config: (typeof PERSONA_EXP_CONFIG)[PersonaType];
   index: number;
-  isAdapting: boolean;
-  isLast: boolean;
+  accentColor: string;
+  layout: 'horizontal' | 'vertical';
 }
 
-function ExperienceCard({ experience, config, index, isAdapting, isLast }: ExperienceCardProps) {
+function ExperienceCard({
+  experience,
+  config,
+  index,
+  accentColor,
+  layout,
+}: ExperienceCardProps) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: index * 0.1 }}
-      className="relative"
-    >
-      {/* Timeline connector */}
-      {config.showTimeline && !isLast && (
-        <div className="absolute left-6 top-16 bottom-0 w-px bg-zinc-800" />
+    <article
+      className={cn(
+        'flex h-full flex-col justify-between rounded-2xl border border-white/[0.08] bg-[#0c0d11] p-6 transition-colors hover:border-white/[0.16]',
+        layout === 'horizontal' && 'min-h-[340px]'
       )}
-
-      <div className={cn(
-        'relative p-6 rounded-xl',
-        'bg-zinc-900/30 border border-zinc-800/50',
-        'hover:border-zinc-700 transition-colors'
-      )}>
-        {/* Timeline dot */}
-        {config.showTimeline && (
-          <div className="absolute left-6 top-6 w-3 h-3 -ml-1.5 rounded-full bg-zinc-700 border-2 border-zinc-900" />
-        )}
-
-        <div className={cn(config.showTimeline && 'ml-8')}>
-          {/* Header */}
-          <div className="flex flex-wrap items-start justify-between gap-4 mb-4">
-            <div>
-              <div className="flex items-center gap-2 text-zinc-400 text-sm mb-1">
-                <Building2 size={14} />
-                <span>{experience.company}</span>
-                {config.showTeamSize && experience.teamSize && (
-                  <>
-                    <span className="text-zinc-600">•</span>
-                    <span>{experience.teamSize} person team</span>
-                  </>
-                )}
-              </div>
-              <h3 className="text-xl font-semibold text-white">
-                {experience.role}
-              </h3>
-            </div>
-            <div className="flex items-center gap-1 text-sm text-zinc-500">
-              <Calendar size={14} />
-              <span>{experience.period}</span>
-            </div>
+    >
+      <div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-mono text-xs text-zinc-400">
+            <span className="tabular-nums text-zinc-500">
+              {String(index + 1).padStart(2, '0')}
+            </span>
+            <span className="text-zinc-700">/</span>
+            <span className="inline-flex items-center gap-1.5 text-zinc-300">
+              <Building2 className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+              {experience.company}
+            </span>
           </div>
 
-          {/* Description */}
-          <p className="text-zinc-400 mb-4">
+          <div className="flex items-center gap-2 font-mono text-[11px] text-zinc-400 tabular-nums">
+            <Calendar className="h-3 w-3 text-zinc-500" aria-hidden="true" />
+            <span>{experience.period}</span>
+            {experience.current && (
+              <span
+                className="rounded-full px-2 py-0.5 text-[10px]"
+                style={{
+                  color: accentColor,
+                  backgroundColor: 'var(--surface-tint)',
+                  border: '1px solid var(--border-accent)',
+                }}
+              >
+                Current
+              </span>
+            )}
+          </div>
+        </div>
+
+        <h3 className="font-display text-xl font-semibold text-white">
+          {experience.role}
+        </h3>
+
+        {(experience.location || (config.showTeamSize && experience.teamSize)) && (
+          <div className="mt-2 flex flex-wrap items-center gap-4 font-mono text-xs text-zinc-500">
+            {experience.location && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="h-3 w-3" aria-hidden="true" />
+                {experience.location}
+              </span>
+            )}
+            {config.showTeamSize && experience.teamSize && (
+              <span className="inline-flex items-center gap-1 tabular-nums">
+                <Users className="h-3 w-3" aria-hidden="true" />
+                {experience.teamSize}-person team
+              </span>
+            )}
+          </div>
+        )}
+
+        {experience.description && (
+          <p className="mt-4 text-sm leading-relaxed text-zinc-400">
             {experience.description}
           </p>
+        )}
 
-          {/* Achievements (for recruiter/CTO emphasis) */}
-          {config.showAchievements && experience.achievements.length > 0 && (
-            <div className="mb-4">
-              <h4 className="text-sm font-medium text-zinc-300 mb-2">Key Achievements</h4>
-              <ul className="space-y-1">
-                {experience.achievements.map((achievement, i) => (
-                  <li key={i} className="flex items-start gap-2 text-sm text-zinc-400">
-                    <ChevronRight size={14} className="mt-0.5 text-green-500 flex-shrink-0" />
-                    <span>{achievement}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Tech stack (for engineers) */}
-          {config.showTech && experience.techStack.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {experience.techStack.map((tech) => (
-                <span
-                  key={tech}
-                  className="px-2 py-1 text-xs bg-zinc-800 text-zinc-400 rounded"
-                >
-                  {tech}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+        {config.showAchievements && experience.achievements.length > 0 && (
+          <ul className="mt-4 space-y-2 border-t border-white/[0.06] pt-4">
+            {experience.achievements.map((achievement, i) => (
+              <li
+                key={i}
+                className="flex items-start gap-2 text-sm text-zinc-300"
+              >
+                <ChevronRight
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                  style={{ color: accentColor }}
+                  aria-hidden="true"
+                />
+                <span>{achievement}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-    </motion.div>
+
+      {config.showTech && experience.techStack.length > 0 && (
+        <div className="mt-5 flex flex-wrap gap-1.5 border-t border-white/[0.06] pt-4">
+          {experience.techStack.map((tech) => (
+            <span
+              key={tech}
+              className="rounded border border-white/[0.08] bg-[#12141b] px-2 py-0.5 font-mono text-[11px] text-zinc-300"
+            >
+              {tech}
+            </span>
+          ))}
+        </div>
+      )}
+    </article>
   );
 }

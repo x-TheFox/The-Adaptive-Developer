@@ -13,10 +13,10 @@ export function DiagramLink({ url }: { url: string }) {
     <button
       type="button"
       onClick={handleClick}
-      className="text-xs text-zinc-500 hover:text-white flex items-center gap-1 transition-colors"
+      className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-400 transition-colors hover:text-white cursor-pointer"
     >
-      <ExternalLink size={12} />
-      View Diagram
+      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+      <span>Diagram</span>
     </button>
   );
 }
