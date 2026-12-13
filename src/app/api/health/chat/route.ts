@@ -61,7 +61,8 @@ async function testGroqCompletion(): Promise<TestResult> {
       system: PING_SYSTEM,
       prompt: 'Health check ping',
       temperature: 0,
-      maxOutputTokens: 50,
+      maxOutputTokens: 256,
+      providerOptions: { groq: { reasoningEffort: 'low' } },
     });
 
     const isValid = result.text.includes('HEALTH_CHECK_OK');
@@ -113,7 +114,8 @@ async function testGroqToolCalling(): Promise<TestResult> {
       },
       toolChoice: { type: 'tool', toolName: 'health_check_tool' },
       temperature: 0,
-      maxOutputTokens: 100,
+      maxOutputTokens: 256,
+      providerOptions: { groq: { reasoningEffort: 'low' } },
     });
 
     const firstToolCall = result.toolCalls?.[0];
@@ -158,7 +160,7 @@ async function testOpenRouterCompletion(): Promise<TestResult> {
       system: PING_SYSTEM,
       prompt: 'Health check ping',
       temperature: 0,
-      maxOutputTokens: 50,
+      maxOutputTokens: 256,
     });
 
     const isValid = result.text.includes('HEALTH_CHECK_OK');
@@ -346,7 +348,7 @@ async function testEndToEndChat(): Promise<TestResult> {
       system: `You are a portfolio assistant. ${contextPrompt}\n\nRespond with a brief greeting that mentions at least one skill from the list.`,
       prompt: 'Hello!',
       temperature: 0.3,
-      maxOutputTokens: 150,
+      maxOutputTokens: 350,
     });
 
     return {

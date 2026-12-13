@@ -4,8 +4,8 @@ import type { LanguageModel } from 'ai';
 // Active OpenRouter models via @ai-sdk/openai-compatible
 export const OPENROUTER_MODELS = {
   QUALITY: 'qwen/qwen3-235b-a22b',
-  FREE_REASONING: 'deepseek/deepseek-chat-v3-0324:free',
-  FREE_CHAT: 'meta-llama/llama-3.3-70b-instruct:free',
+  FREE_REASONING: 'google/gemma-4-31b-it:free',
+  FREE_CHAT: 'google/gemma-4-26b-a4b-it:free',
   BEST_REASONING: 'anthropic/claude-3.5-sonnet',
 } as const;
 
