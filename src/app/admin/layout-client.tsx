@@ -20,6 +20,7 @@ import {
   LogOut,
   ArrowUpRight,
   Menu,
+  Plug,
   X,
   Terminal,
   Loader2,
@@ -69,6 +70,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/case-studies', label: 'Case Studies', code: 'CST', icon: BookOpen },
       { href: '/admin/architecture', label: 'Architecture', code: 'ARC', icon: Network },
       { href: '/admin/sync', label: 'Sync & Logs', code: 'SYN', icon: RefreshCw },
+      { href: '/admin/mcp', label: 'MCP Connector', code: 'MCP', icon: Plug },
     ],
   },
 ];

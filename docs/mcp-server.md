@@ -10,13 +10,13 @@ Both transports share the exact same server registry (`createPortfolioMcpServer(
 
 | Transport | Entrypoint | Session Mode | Auth Mechanism | Use Case |
 |---|---|---|---|---|
-| **Remote Streamable HTTP** | [`src/app/api/mcp/route.ts`](../src/app/api/mcp/route.ts) (`https://samadrian.pro/api/mcp`) | Stateless per-request (`WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`) | `Authorization: Bearer <MCP_API_KEY>` (constant-time SHA-256 + `crypto.timingSafeEqual`) | Production remote access from Cursor, Claude Desktop (`mcp-remote`), or CI/automation scripts |
+| **Remote Streamable HTTP (Primary Connector)** | [`src/app/mcp/route.ts`](../src/app/mcp/route.ts) (`https://samadrian.pro/mcp`) & [`src/app/api/mcp/route.ts`](../src/app/api/mcp/route.ts) (`https://samadrian.pro/api/mcp`) | Stateless per-request (`WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`) | **Dual Auth**: OAuth 2.1 + PKCE (`S256`) backed by Admin Studio credentials (`ADMIN_USERNAME` / `ADMIN_PASSWORD`), OR `Authorization: Bearer <MCP_API_KEY>` | Claude Custom Connectors, ChatGPT Connectors, Cursor, VS Code, Windsurf, MCP Inspector, CI/automation scripts |
 | **Local Stdio** | [`scripts/mcp-server.ts`](../scripts/mcp-server.ts) (`npm run mcp` / `npx tsx scripts/mcp-server.ts`) | Single local process (`StdioServerTransport`) | Local filesystem `.env.local` credentials (`DATABASE_URL`, `NOTION_*`, `REVALIDATION_SECRET`) | Local authoring in Claude Desktop & Cursor without exposing HTTP endpoints |
 
 ### Shared Side Effects & Safety Guarantees
 
 1. **Automatic Cache Revalidation & Audit Logging**: Every create, update, upsert, and delete mutation invokes `revalidatePortfolioPaths(..., 'mcp')` ([`src/lib/cms/revalidation.ts`](../src/lib/cms/revalidation.ts)).
-   - Inside Next.js runtime (`/api/mcp`), it calls `revalidatePath` directly and records an entry in `sync_log` with `source = 'mcp'`.
+   - Inside Next.js runtime (`/mcp` and `/api/mcp`), it calls `revalidatePath` directly and records an entry in `sync_log` with `source = 'mcp'`.
    - From Local Stdio (`scripts/mcp-server.ts`), it POSTs to `${NEXT_PUBLIC_SITE_URL || 'https://samadrian.pro'}/api/notion/revalidate` using `REVALIDATION_SECRET` and records `source = 'mcp'` in `sync_log`.
 2. **Explicit Deletion Confirmation**: All 7 `*_delete` tools require `confirm: true` (`z.literal(true)`) alongside a valid UUID (`id`), rejecting unconfirmed or `confirm: false` calls before any database or Notion call runs.
 3. **Partial Update Field Preservation**: All `*_update` tools unwrap Zod `.default(...)` wrappers via `createPatchSchema()` in [`src/lib/mcp/helpers.ts`](../src/lib/mcp/helpers.ts), ensuring omitted fields remain `undefined` and never overwrite existing database columns.
@@ -26,16 +26,27 @@ Both transports share the exact same server registry (`createPortfolioMcpServer(
 
 ## Authentication & Security Model
 
-### Remote Streamable HTTP (`/api/mcp`)
+### Remote Streamable HTTP (`/mcp` and `/api/mcp`)
 
-- Every `POST`, `GET`, and `DELETE` request is checked first via `validateBearerSecret(request, process.env.MCP_API_KEY)` ([`src/lib/auth/api-key.ts`](../src/lib/auth/api-key.ts)), which hashes both tokens with SHA-256 and compares them with `crypto.timingSafeEqual`.
-- Missing, malformed, or mismatched Bearer tokens (or an unset `MCP_API_KEY` environment variable) immediately fail closed with HTTP `401 Unauthorized` and a JSON-RPC 2.0 error payload:
+Every `POST`, `GET`, and `DELETE` request accepts **either**:
+
+1. **OAuth 2.1 + PKCE (`Authorization: Bearer mcp_at_...`)**:
+   - Unauthenticated requests fail closed with HTTP `401 Unauthorized` and RFC 9728 discovery header:
+     `WWW-Authenticate: Bearer realm="portfolio-mcp", resource_metadata="<origin>/.well-known/oauth-protected-resource/mcp", scope="portfolio:admin"`
+   - Metadata endpoints:
+     - RFC 9728 Protected Resource Metadata: `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-protected-resource/api/mcp`, `/.well-known/oauth-protected-resource`
+     - RFC 8414 Authorization Server Metadata: `/.well-known/oauth-authorization-server` (plus `/.well-known/openid-configuration` fallback)
+   - Client onboarding: Supports **RFC 7591 Dynamic Client Registration** (`POST /api/oauth/register`) AND **HTTPS Client ID Metadata Documents (CIMD)**.
+   - Owner authorization (`/oauth/authorize`): Uses your existing Admin Studio login (`ADMIN_USERNAME` + `ADMIN_PASSWORD`, or existing signed `admin_session` cookie) with mandatory PKCE `S256`. Issued tokens are revocable anytime in `/admin/mcp`.
+2. **Static Bearer Key (`Authorization: Bearer <MCP_API_KEY>`)**:
+   - Checked in constant time via SHA-256 + `crypto.timingSafeEqual` ([`src/lib/auth/api-key.ts`](../src/lib/auth/api-key.ts)).
+- Missing, malformed, or mismatched Bearer tokens (or an unset `MCP_API_KEY` when using static key auth) immediately fail closed with HTTP `401 Unauthorized` and a JSON-RPC 2.0 error payload:
   ```json
   {
     "jsonrpc": "2.0",
     "error": {
       "code": -32001,
-      "message": "Unauthorized: Invalid or missing MCP_API_KEY bearer token"
+      "message": "Unauthorized: Provide a valid OAuth Bearer token or MCP_API_KEY"
     },
     "id": null
   }
@@ -44,7 +55,7 @@ Both transports share the exact same server registry (`createPortfolioMcpServer(
   - `POST`: Executes MCP JSON-RPC requests (`initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/read`) on a fresh stateless `McpServer` + `WebStandardStreamableHTTPServerTransport` instance. Requires `Content-Type: application/json` and `Accept: application/json, text/event-stream`.
   - `GET`: Returns HTTP `405 Method Not Allowed` (`Allow: POST, DELETE, OPTIONS`) per the MCP Streamable HTTP specification for stateless servers (avoids holding long-lived idle SSE streams open on serverless functions).
   - `DELETE`: Delegated cleanly to the stateless transport (returns `200`).
-  - `OPTIONS`: Returns `204 No Content` with CORS headers restricted to `https://samadrian.pro` (matching [`vercel.json`](../vercel.json)).
+  - `OPTIONS`: Returns `204 No Content` with CORS headers allowing external MCP connectors/inspectors (safe because cookie auth is never accepted on `/mcp`).
 
 ### Local Stdio (`scripts/mcp-server.ts`)
 
@@ -53,7 +64,13 @@ Both transports share the exact same server registry (`createPortfolioMcpServer(
 
 ---
 
-## Client Configuration (`mcp.json`)
+## Client Configuration (`mcp.json` & OAuth Connectors)
+
+### 0. One-Click App Connectors (Claude.ai, ChatGPT, Cursor OAuth, VS Code)
+
+1. Paste **`https://samadrian.pro/mcp`** as the connector URL.
+2. When prompted to sign in, enter your **Admin Studio** credentials (`ADMIN_USERNAME` / `ADMIN_PASSWORD`) at `/oauth/authorize` and click **Sign In & Authorize App**.
+3. Manage or revoke connected apps anytime in **`https://samadrian.pro/admin/mcp`**.
 
 ### 1. Cursor — Remote Streamable HTTP (Production)
 
@@ -63,7 +80,19 @@ Add to `.cursor/mcp.json` (project-scoped) or `~/.cursor/mcp.json` (global):
 {
   "mcpServers": {
     "portfolio-remote": {
-      "url": "https://samadrian.pro/api/mcp",
+      "url": "https://samadrian.pro/mcp"
+    }
+  }
+}
+```
+
+Or with a static API key header instead of OAuth:
+
+```json
+{
+  "mcpServers": {
+    "portfolio-remote": {
+      "url": "https://samadrian.pro/mcp",
       "headers": {
         "Authorization": "Bearer YOUR_MCP_API_KEY"
       }
@@ -72,7 +101,7 @@ Add to `.cursor/mcp.json` (project-scoped) or `~/.cursor/mcp.json` (global):
 }
 ```
 
-For local Next.js development (`npm run dev`), replace the URL with `http://localhost:3000/api/mcp`.
+For local Next.js development (`npm run dev`), replace the URL with `http://localhost:3000/mcp`.
 
 ### 2. Cursor — Local Stdio
 

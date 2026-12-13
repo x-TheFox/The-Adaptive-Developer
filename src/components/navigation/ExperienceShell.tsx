@@ -20,9 +20,10 @@ interface ExperienceShellProps {
 
 export function ExperienceShell({ children, chatEnabled }: ExperienceShellProps) {
   const pathname = usePathname();
-  const isAdmin = pathname?.startsWith('/admin');
+  const isChromeHidden =
+    pathname?.startsWith('/admin') || pathname?.startsWith('/oauth');
 
-  if (isAdmin) {
+  if (isChromeHidden) {
     return (
       <>
         {children}

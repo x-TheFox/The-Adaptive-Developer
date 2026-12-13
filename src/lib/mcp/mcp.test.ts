@@ -645,7 +645,7 @@ describe('Portfolio MCP Server Registry & Transports', () => {
     process.env.MCP_API_KEY = 'super-secret-mcp-key';
     const { POST, GET, DELETE, OPTIONS } = await import('@/app/api/mcp/route');
 
-    // Missing auth -> 401 across POST/GET/DELETE
+    // Missing auth -> 401 across POST/GET/DELETE with RFC 9728 WWW-Authenticate
     const unauthPost = await POST(
       new Request('https://samadrian.pro/api/mcp', {
         method: 'POST',
@@ -657,6 +657,9 @@ describe('Portfolio MCP Server Registry & Transports', () => {
       })
     );
     expect(unauthPost.status).toBe(401);
+    expect(unauthPost.headers.get('www-authenticate')).toContain(
+      'resource_metadata="https://samadrian.pro/.well-known/oauth-protected-resource/api/mcp"'
+    );
 
     const wrongGet = await GET(
       new Request('https://samadrian.pro/api/mcp', {
@@ -674,7 +677,22 @@ describe('Portfolio MCP Server Registry & Transports', () => {
     // OPTIONS CORS preflight -> 204
     const optionsRes = await OPTIONS();
     expect(optionsRes.status).toBe(204);
-    expect(optionsRes.headers.get('access-control-allow-origin')).toBe('https://samadrian.pro');
+    expect(optionsRes.headers.get('access-control-allow-origin')).toBe('*');
+    expect(optionsRes.headers.get('access-control-expose-headers')).toContain('WWW-Authenticate');
+
+    // Also verify primary connector route `/mcp` shares exact handler & RFC 9728 header
+    const mcpRoute = await import('@/app/mcp/route');
+    const mcpUnauth = await mcpRoute.POST(
+      new Request('https://samadrian.pro/mcp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      })
+    );
+    expect(mcpUnauth.status).toBe(401);
+    expect(mcpUnauth.headers.get('www-authenticate')).toContain(
+      'resource_metadata="https://samadrian.pro/.well-known/oauth-protected-resource/mcp"'
+    );
 
     // Authenticated GET -> 405 (stateless server)
     const authGet = await GET(
