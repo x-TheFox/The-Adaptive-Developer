@@ -4,7 +4,9 @@ import {
   authorizeMcpRequest,
   buildWwwAuthenticateHeader,
   MCP_CORS_HEADERS,
+  MCP_OAUTH_SCOPE,
   resolveMcpOrigin,
+  type McpAuthContext,
 } from './oauth';
 
 export type McpEndpointPath = '/mcp' | '/api/mcp';
@@ -48,10 +50,10 @@ function jsonRpcErrorResponse(
 async function requireMcpAuth(
   request: Request,
   endpointPath: McpEndpointPath
-): Promise<Response | null> {
+): Promise<Response | McpAuthContext> {
   const auth = await authorizeMcpRequest(request);
   if (auth) {
-    return null;
+    return auth;
   }
 
   const origin = resolveMcpOrigin(request);
@@ -65,8 +67,8 @@ async function requireMcpAuth(
   );
 }
 
-async function handleStatelessMcpRequest(request: Request): Promise<Response> {
-  const server = createPortfolioMcpServer();
+async function handleStatelessMcpRequest(request: Request, auth: McpAuthContext): Promise<Response> {
+  const server = createPortfolioMcpServer({ readOnly: !auth.scope.split(' ').includes(MCP_OAUTH_SCOPE) });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
@@ -92,18 +94,18 @@ export async function handleMcpPost(
   request: Request,
   endpointPath: McpEndpointPath
 ): Promise<Response> {
-  const authError = await requireMcpAuth(request, endpointPath);
-  if (authError) return authError;
+  const auth = await requireMcpAuth(request, endpointPath);
+  if (auth instanceof Response) return auth;
 
-  return handleStatelessMcpRequest(request);
+  return handleStatelessMcpRequest(request, auth);
 }
 
 export async function handleMcpGet(
   request: Request,
   endpointPath: McpEndpointPath
 ): Promise<Response> {
-  const authError = await requireMcpAuth(request, endpointPath);
-  if (authError) return authError;
+  const auth = await requireMcpAuth(request, endpointPath);
+  if (auth instanceof Response) return auth;
 
   // Stateless Streamable HTTP servers on serverless functions do not maintain
   // long-lived GET SSE notification streams; MCP clients accept 405 per spec.
@@ -119,10 +121,10 @@ export async function handleMcpDelete(
   request: Request,
   endpointPath: McpEndpointPath
 ): Promise<Response> {
-  const authError = await requireMcpAuth(request, endpointPath);
-  if (authError) return authError;
+  const auth = await requireMcpAuth(request, endpointPath);
+  if (auth instanceof Response) return auth;
 
-  return handleStatelessMcpRequest(request);
+  return handleStatelessMcpRequest(request, auth);
 }
 
 export function handleMcpOptions(): Response {

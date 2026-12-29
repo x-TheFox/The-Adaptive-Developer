@@ -484,6 +484,25 @@ describe('Portfolio MCP Server Registry & Transports', () => {
     }
   });
 
+  it('offers a read-only token no tool that changes anything', async () => {
+    setupMockCms();
+    const { createPortfolioMcpServer } = await import('./server');
+    const server = createPortfolioMcpServer({ readOnly: true });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: 'vitest-client', version: '1.0.0' });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name)).toContain('projects_list');
+      expect(tools.filter((t) => !t.annotations?.readOnlyHint)).toEqual([]);
+      const result = await client.callTool({ name: 'projects_delete', arguments: {} }).catch(() => ({ isError: true }));
+      expect(result.isError).toBe(true);
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  });
+
   it('requires explicit confirm=true on every *_delete tool', async () => {
     const { cmsMocks } = setupMockCms();
     const { server, client } = await connectInMemoryClient();

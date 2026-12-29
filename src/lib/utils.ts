@@ -1,3 +1,4 @@
+import { nanoid } from 'nanoid';
 import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
@@ -17,22 +18,14 @@ export function hashString(str: string): string {
   return Math.abs(hash).toString(36);
 }
 
-// Generate fingerprint from browser info (privacy-friendly)
-export function generateFingerprint(): string {
-  if (typeof window === 'undefined') return 'server';
-  
-  const components = [
-    navigator.language,
-    navigator.languages?.join(','),
-    screen.width,
-    screen.height,
-    screen.colorDepth,
-    new Date().getTimezoneOffset(),
-    navigator.hardwareConcurrency,
-    // Avoid too-specific fingerprinting for privacy
-  ].filter(Boolean);
-  
-  return hashString(components.join('|'));
+/** A random visitor ID. Device details are not used: two people with the same phone would share one ID. */
+export function createVisitorId(): string {
+  return `v_${nanoid()}`;
+}
+
+/** Old IDs were made from device details and could be shared by several visitors, so they are replaced. */
+export function isSharedLegacyVisitorId(id: string): boolean {
+  return id.startsWith('fp_') || id === 'session_anon';
 }
 
 // Detect device type

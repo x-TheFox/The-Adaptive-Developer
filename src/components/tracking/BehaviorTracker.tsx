@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useCallback } from 'react';
-import { nanoid } from 'nanoid';
-import { throttle, generateFingerprint, detectDeviceType } from '@/lib/utils';
+import { throttle, createVisitorId, isSharedLegacyVisitorId, detectDeviceType } from '@/lib/utils';
 import type { BehaviorEvent, BehaviorEventType } from '@/types/behavior';
 import type { BehaviorTrackerProps } from '@/lib/contracts/components';
 import { useTrackingConsent } from './ConsentBanner';
@@ -84,9 +83,8 @@ export function BehaviorTracker({
       sessionId = null;
     }
 
-    if (!sessionId) {
-      const fingerprint = generateFingerprint();
-      sessionId = fingerprint !== 'server' ? `fp_${fingerprint}` : `rand_${nanoid()}`;
+    if (!sessionId || isSharedLegacyVisitorId(sessionId)) {
+      sessionId = createVisitorId();
       try {
         localStorage.setItem(SESSION_KEY, sessionId);
       } catch {

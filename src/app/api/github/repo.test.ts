@@ -4,6 +4,7 @@ import * as route from '@/app/api/github/repo/route';
 // Mock fetch responses for GitHub API
 const repoResp = {
   full_name: 'x-TheFox/portfolio',
+  private: false,
   description: 'Example',
   language: 'TypeScript',
   stargazers_count: 10,
@@ -39,5 +40,15 @@ describe('GET /api/github/repo', () => {
     expect(data.name).toBe('x-TheFox/portfolio');
     expect(data.language).toBe('TypeScript');
     expect(data.readmeSnippet).toContain('This is a README');
+  });
+
+  it('does not reveal a private repo the server token can read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ...repoResp, private: true, description: 'secret plan' })));
+    const res = await route.GET(new Request('https://example.com/api/github/repo?owner=x-TheFox&repo=hidden'));
+    const body = await res.text();
+
+    expect(res.status).toBe(500);
+    expect(body).not.toContain('secret plan');
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

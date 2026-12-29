@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowLeft, ArrowRight, Calendar, Users } from 'lucide-react';
+import { assertDatabaseReachable } from '@/lib/db';
 import { getAllProjectSlugs, getProjectBySlug, getProjects } from '@/lib/notion/projects';
 import { NotionRenderer } from '@/components/notion';
 import { MarkdownRenderer } from '@/components/ui/MarkdownRenderer';
@@ -27,6 +28,7 @@ export default async function ProjectPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
+  await assertDatabaseReachable();
   const project = await getProjectBySlug(slug);
 
   if (!project) {

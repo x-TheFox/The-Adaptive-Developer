@@ -40,6 +40,8 @@ export async function fetchRepoMetaFromUrl(url: string): Promise<RepoMeta> {
   // Fetch repo
   const repoUrl = `https://api.github.com/repos/${owner}/${repo}`;
   const repoData = await fetchJSON(repoUrl, token);
+  // The server token may see private repos; this data is shown publicly. Same error as a missing repo.
+  if (repoData.private !== false) throw new Error('GitHub fetch failed: 404 Not Found');
 
   // Try to fetch README snippet
   let readmeSnippet: string | undefined;

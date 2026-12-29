@@ -16,7 +16,7 @@ import {
   type PersonaClassification,
   type PersonaType,
 } from '@/types/persona';
-import { generateFingerprint } from '@/lib/utils';
+import { createVisitorId, isSharedLegacyVisitorId } from '@/lib/utils';
 import { useExperienceStore } from '@/stores/experience-store';
 
 const SESSION_ID_KEY = 'portfolio_session_id';
@@ -173,9 +173,8 @@ export function PersonaProvider({ children }: PersonaProviderProps) {
     isInitializedRef.current = true;
 
     let existingSessionId = readStorage('local', SESSION_ID_KEY);
-    if (!existingSessionId) {
-      const fingerprint = generateFingerprint();
-      existingSessionId = fingerprint !== 'server' ? `fp_${fingerprint}` : 'session_anon';
+    if (!existingSessionId || isSharedLegacyVisitorId(existingSessionId)) {
+      existingSessionId = createVisitorId();
       writeStorage('local', SESSION_ID_KEY, existingSessionId);
     }
     setSessionId(existingSessionId);

@@ -34,7 +34,8 @@ A-->B
     expect(container.querySelector('h3')?.textContent).toContain('Architecture Overview');
     expect(container.querySelector('strong')?.textContent).toBe('Next.js');
     expect(container.querySelector('code')?.textContent).toBe('TypeScript');
-    expect(container.querySelector('a')?.getAttribute('href')).toBe('https://samadrian.pro');
+    // headings carry their own #anchor link, so look past those
+    expect(container.querySelector('p a')?.getAttribute('href')).toBe('https://samadrian.pro');
     expect(container.querySelectorAll('li')).toHaveLength(2);
 
     const { container: inlineContainer } = render(
