@@ -15,7 +15,7 @@ An AI-augmented portfolio website that learns from visitor behavior, classifies 
 ### 🎭 Persona Detection & Adaptation
 - **6 Visitor Personas**: Recruiter, Engineer, Designer, Gamer, CTO, Curious Visitor
 - **Behavior Clustering**: Real-time analysis of scroll patterns, click targets, time spent, navigation paths
-- **ML + GPT Hybrid**: K-means clustering for speed + OpenRouter for nuanced classification
+- **Rules + LLM Hybrid**: Nearest-persona matching against hand-set profiles for speed + OpenRouter for nuanced classification
 - **Full UI Adaptation**: Headlines, CTAs, content order, color accents, and animations all adapt per persona
 
 ### 📝 Notion CMS Integration
@@ -179,8 +179,8 @@ src/
    - Converts raw behaviors into normalized feature vector
    - Features: scroll metrics, interaction ratios, time patterns
 
-3. **K-Means Classification** (fast, local)
-   - Pre-computed centroids for each persona
+3. **Nearest-Persona Classification** (fast, local)
+   - Hand-set profile vector for each persona (not learned from data)
    - Cosine similarity matching
    - ~1ms classification time
 

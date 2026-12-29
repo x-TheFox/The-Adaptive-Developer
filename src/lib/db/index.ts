@@ -40,5 +40,13 @@ export function isDatabaseReady(): boolean {
   return isDatabaseConfigured;
 }
 
+/**
+ * Throws when a configured database cannot be reached. Pages kept by ISR call this first: the CMS getters turn a failed
+ * query into empty content, which would then be cached over the last good page. A thrown error keeps that page.
+ */
+export async function assertDatabaseReachable(): Promise<void> {
+  if (isDatabaseConfigured) await db.execute('select 1');
+}
+
 // Re-export schema
 export * from './schema';

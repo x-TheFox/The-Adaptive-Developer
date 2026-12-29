@@ -92,7 +92,7 @@ export const UIMessagePartSchema = z.union([
 
 const RawChatUIMessageSchema = z.object({
   id: z.string().min(1),
-  role: z.enum(['system', 'user', 'assistant']),
+  role: z.enum(['user', 'assistant']), // the system prompt is the server's; visitors must not send one
   metadata: z.unknown().optional(),
   parts: z.array(UIMessagePartSchema),
 });

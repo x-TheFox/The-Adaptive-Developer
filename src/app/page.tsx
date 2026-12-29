@@ -9,6 +9,7 @@ import {
   getProfile,
   getSkills,
 } from '@/lib/cms';
+import { assertDatabaseReachable } from '@/lib/db';
 import { PERSONA_TYPES, type PersonaType } from '@/types/persona';
 import type {
   AboutData,
@@ -25,6 +26,7 @@ import HomeClient from './HomeClient';
 export const revalidate = 300;
 
 export default async function Home() {
+  await assertDatabaseReachable();
   const [
     rawHeroContent,
     rawExperiences,

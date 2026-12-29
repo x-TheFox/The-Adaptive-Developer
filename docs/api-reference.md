@@ -10,7 +10,7 @@ This doc lists major endpoints under `src/app/api/` with method, purpose, authen
   - Body Example:
     ```json
     {
-      "sessionId": "fp_abc123",
+      "sessionId": "v_abc123",
       "timestamp": 1672531200000,
       "type": "scroll",
       "data": { "depth": 73, "maxDepth": 86 }
